@@ -3,18 +3,18 @@
 Level-bracket public duel tracker for World of Warcraft: Forever.
 
 <p>
-  <img src="docs/images/ui-0.7.6-horde.png" alt="DuelBook 0.7.6 Horde Public Ladder" width="48%">
-  <img src="docs/images/ui-0.7.6-alliance.png" alt="DuelBook 0.7.6 Alliance Public Ladder" width="48%">
+  <img src="docs/images/ui-0.7.7-horde.png" alt="DuelBook 0.7.7 Horde Public Ladder" width="48%">
+  <img src="docs/images/ui-0.7.7-alliance.png" alt="DuelBook 0.7.7 Alliance Public Ladder" width="48%">
 </p>
 
-![DuelBook 0.7.6 duel result toasts](docs/images/ui-0.7.6-toasts.png)
+![DuelBook 0.7.7 empty Horde bracket](docs/images/ui-0.7.7-horde-empty.png)
 
 ![Interface 16001](https://img.shields.io/badge/Interface-16001-blue)
 ![Lua 5.1](https://img.shields.io/badge/Lua-5.1-blue)
 
 DuelBook records nearby same-bracket duels and keeps an all-time public Elo ladder for each level bracket. Ranked Weekly and Leagues are coming soon. Data stays on the player's computer and is shared peer-to-peer with other DuelBook users.
 
-Current version: **0.7.6**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
+Current version: **0.7.7**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ## Features
 
@@ -185,7 +185,7 @@ Feature ideas can go in a [feature request](https://github.com/McwigglesGIT/Duel
 - **Leagues:** coming soon. Private, user-created brackets that never change ratings.
 - Full release: turn the test season off. Test-season ratings reset; the release ladder starts empty.
 
-Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/), including the 0.7.6 notes in `STEP12.md` and the release checklist. Earlier mocks stay in [`docs/images/`](docs/images/).
+Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/), including the 0.7.7 notes in `STEP13.md` and the release checklist. Earlier mocks stay in [`docs/images/`](docs/images/).
 
 ## Status
 

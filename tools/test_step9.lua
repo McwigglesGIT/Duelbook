@@ -167,7 +167,7 @@ DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.6", ns.VERSION == "0.7.6" and ns.ADDON_VERSION == "0.7.6")
+check("version is 0.7.7", ns.VERSION == "0.7.7" and ns.ADDON_VERSION == "0.7.7")
 check("open rated queue defaults off", ns.RATED_OPEN_QUEUE == false)
 check("ranked tab still exists", ns.mainFrame.tabRated ~= nil and ns.mainFrame.tabRated:GetText() == "Ranked")
 check("leagues tab exists", ns.mainFrame.tabLeagues ~= nil)
@@ -270,17 +270,17 @@ ns.HandleSharePayload(oldAnnounce, "Asha Brightvale")
 check("peer without version is ignored", ns.newerVersion == nil)
 
 local newHello = ns.EncodeAnnounce("Borin Stonehelm", 60, "WARRIOR")
-check("hello includes addon version", string.find(newHello, "0.7.6", 1, true) ~= nil, newHello)
-ns.HandleSharePayload("DB5|1|A|Cora Windlane|60|PRIEST|0.7.7", "Cora Windlane")
-check("newer peer sets the available version", ns.newerVersion == "0.7.7")
+check("hello includes addon version", string.find(newHello, "0.7.7", 1, true) ~= nil, newHello)
+ns.HandleSharePayload("DB5|1|A|Cora Windlane|60|PRIEST|0.7.8", "Cora Windlane")
+check("newer peer sets the available version", ns.newerVersion == "0.7.8")
 local sawNewer = false
 for i = 1, #DuelBookDB.notifications do
-  if DuelBookDB.notifications[i].text == "A newer DuelBook (0.7.7) is available." then
+  if DuelBookDB.notifications[i].text == "A newer DuelBook (0.7.8) is available." then
     sawNewer = true
   end
 end
 check("newer version notifies once", sawNewer)
-ns.HandleSharePayload("DB5|1|A|Dara Oakenshield|60|MAGE|0.7.8", "Dara Oakenshield")
+ns.HandleSharePayload("DB5|1|A|Dara Oakenshield|60|MAGE|0.7.9", "Dara Oakenshield")
 local newerCount = 0
 for i = 1, #DuelBookDB.notifications do
   if string.find(DuelBookDB.notifications[i].text or "", "A newer DuelBook", 1, true) then
@@ -289,7 +289,7 @@ for i = 1, #DuelBookDB.notifications do
 end
 check("newer version notice stays once per session", newerCount == 1)
 ns.HandleSharePayload("DB5|1|A|Eda Moss|60|MAGE|9.0.0", "Eda Moss")
-check("absurd version does not replace the notice", ns.newerVersion == "0.7.8")
+check("absurd version does not replace the notice", ns.newerVersion == "0.7.9")
 
 check("minimap button exists", ns.minimapButton ~= nil)
 check("minimap default angle is 225", DuelBookDB.settings.minimap.angle == 225)

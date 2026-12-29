@@ -1,5 +1,5 @@
 -- DuelBook UI.lua
--- 0.7.6 window: ornate faction frame, locked Ranked and Leagues, and ladder polish.
+-- 0.7.7 window: ornate frame layout fixes for the ticker, tabs, title, and crest.
 --
 -- One outer frame, spacing and thin dividers, and flat rows.
 -- Panels use CreateTexture solid fills. Chamfered corners use small alpha TGAs.
@@ -17,7 +17,9 @@ local WINDOW_H = 640
 local WINDOW_MIN_H = 640
 local WINDOW_MAX_H = 640
 local PAD = 36
-local NAV_H = 44
+local NAV_H = 40
+local NAV_BOTTOM = 36
+local TICKER_BOTTOM = 82
 local PRIMARY_H = 36
 local INFO_H = 20
 local ROW_H = 26
@@ -37,8 +39,8 @@ local RATED_LADDER_ROWS = 3
 local RATED_RECENT_ROWS = 2
 local LIVE_INTERVAL = 0.5
 -- Header band holds the ornate banner, the DuelBook title, and the cog/close buttons.
-local HEADER_BAND = 168
-local ZONE_H = 16
+local HEADER_BAND = 132
+local ZONE_H = 0
 local ARMOUR_TOP = 0
 local CHAMFER = 12
 local BUTTON_CUT = 6
@@ -128,7 +130,7 @@ local L = {
   COL_LOSE_X = COL_LOSE_X, COL_TIME_X = COL_TIME_X, COL_DELTA_X = COL_DELTA_X,
   C_PANEL = C_PANEL, C_CARD = C_CARD, C_MUTED = C_MUTED, C_TEXT = C_TEXT,
   C_ACCENT = C_ACCENT, C_NAV = C_NAV, ARMOUR_TOP = ARMOUR_TOP,
-  HEADER_BAND = HEADER_BAND, ZONE_H = ZONE_H,
+  HEADER_BAND = HEADER_BAND, ZONE_H = ZONE_H, NAV_BOTTOM = NAV_BOTTOM, TICKER_BOTTOM = TICKER_BOTTOM,
   CHAMFER = CHAMFER, BUTTON_CUT = BUTTON_CUT, NOTIFY_ROWS = NOTIFY_ROWS,
 }
 
@@ -654,6 +656,7 @@ local function MakeHeader(parent)
   header.pill:SetPoint("TOP", header, "TOP", 0, 0)
   header.pill:SetWidth(WINDOW_W - (PAD * 2))
   header.pill:SetHeight(ZONE_H)
+  header.pill:Hide()
   header.pill._layoutW = WINDOW_W - (PAD * 2)
   header.pill._layoutH = ZONE_H
   header.pill.label = MakeLabel(header.pill, Font("small"), 11)
@@ -816,6 +819,30 @@ local function MakeTab(parent, text, iconPaths, width)
   tab.isTab = true
   tab.baseLabel = text or ""
   if tab.CreateTexture then
+    tab.fill = tab:CreateTexture(nil, "BACKGROUND")
+    tab.fill:SetAllPoints(tab)
+    SetSolid(tab.fill, 0, 0, 0, 0)
+    tab.fill:Hide()
+    tab.edgeTop = tab:CreateTexture(nil, "BORDER")
+    tab.edgeTop:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
+    tab.edgeTop:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 0, 0)
+    tab.edgeTop:SetHeight(1)
+    tab.edgeTop:Hide()
+    tab.edgeBot = tab:CreateTexture(nil, "BORDER")
+    tab.edgeBot:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 0, 0)
+    tab.edgeBot:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
+    tab.edgeBot:SetHeight(1)
+    tab.edgeBot:Hide()
+    tab.edgeLeft = tab:CreateTexture(nil, "BORDER")
+    tab.edgeLeft:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
+    tab.edgeLeft:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 0, 0)
+    tab.edgeLeft:SetWidth(1)
+    tab.edgeLeft:Hide()
+    tab.edgeRight = tab:CreateTexture(nil, "BORDER")
+    tab.edgeRight:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 0, 0)
+    tab.edgeRight:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
+    tab.edgeRight:SetWidth(1)
+    tab.edgeRight:Hide()
     tab.underline = tab:CreateTexture(nil, "ARTWORK")
     tab.underline:SetPoint("BOTTOM", tab, "BOTTOM", 0, 3)
     tab.underline:SetWidth(28)
@@ -841,6 +868,9 @@ local function MakeTab(parent, text, iconPaths, width)
   end
   tab.label = MakeLabel(tab, Font("small"), 12)
   tab.label:SetPoint("CENTER", tab, "CENTER", 0, 1)
+  if tab.label.SetWidth then
+    tab.label:SetWidth(width - 8)
+  end
   Justify(tab.label, "CENTER")
   tab.label:SetText(text or "")
   ColorLabel(tab.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
@@ -1201,20 +1231,40 @@ local FRAME_COORD = {
 }
 
 local function PaintHeaderBand(frame, theme)
+  local _ = theme
   if not frame.headerBand then
     return
   end
-  -- No filled header box. A thin faction line is the only accent.
+  -- The ornate banner replaces the old header rule and lift line.
   frame.headerBand:Hide()
   if frame.headerRule then
-    local r, g, b = C_LINE[1], C_LINE[2], C_LINE[3]
-    if theme == "horde" then
-      r, g, b = 0.55, 0.16, 0.12
-    elseif theme == "alliance" then
-      r, g, b = 0.22, 0.38, 0.62
-    end
-    SetSolid(frame.headerRule, r, g, b, 1)
+    frame.headerRule:Hide()
   end
+  if frame.headerLift then
+    frame.headerLift:Hide()
+  end
+end
+
+local function HideMainChrome(frame)
+  if not frame or frame ~= ns.mainFrame or not frame.chamfer then
+    return
+  end
+  local theme = ns.ResolveFactionTheme and ns.ResolveFactionTheme() or "neutral"
+  local hide = theme ~= "neutral"
+  if ns.db and ns.db.settings and ns.db.settings.showArmour == false then
+    hide = false
+  end
+  local function Mark(list)
+    for i = 1, #list do
+      if hide then
+        list[i]:Hide()
+      else
+        list[i]:Show()
+      end
+    end
+  end
+  Mark(frame.chamfer.edges)
+  Mark(frame.chamfer.cuts)
 end
 
 local function PaintAccentBits(frame)
@@ -1222,7 +1272,7 @@ local function PaintAccentBits(frame)
     return
   end
   if frame.brandTitle then
-    ColorLabel(frame.brandTitle, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+    ColorLabel(frame.brandTitle, 0.910, 0.765, 0.416)
   end
   if frame.champTitle then
     ColorLabel(frame.champTitle, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
@@ -1274,6 +1324,7 @@ function ns.ApplyFactionTheme()
   PaintFrame(frame, C_PANEL[1], C_PANEL[2], C_PANEL[3], (ns.db and ns.db.settings and ns.db.settings.windowOpacity) or 0.98)
   PaintAccentBits(frame)
   PaintHeaderBand(frame, theme)
+  HideMainChrome(frame)
   return theme
 end
 
@@ -1344,6 +1395,12 @@ function ns.ApplyDecorations()
         "Interface\\Icons\\INV_BannerPVP_01",
       })
       if loaded then
+        frame.crestEmblem:SetWidth(84)
+        frame.crestEmblem:SetHeight(84)
+        if frame.crestEmblem.ClearAllPoints then
+          frame.crestEmblem:ClearAllPoints()
+        end
+        frame.crestEmblem:SetPoint("CENTER", frame, "TOP", 0, -2)
         if frame.crestEmblem.SetTexCoord then
           pcall(frame.crestEmblem.SetTexCoord, frame.crestEmblem, 0, 0.65625, 0, 0.65625)
         end
@@ -1386,6 +1443,7 @@ function ns.ApplyDecorations()
   if frame.watermark then
     frame.watermark:Hide()
   end
+  HideMainChrome(frame)
 end
 
 function ns.ApplyWindowSettings()
@@ -1396,6 +1454,7 @@ function ns.ApplyWindowSettings()
   ApplySavedScale(frame)
   ns.ApplyFactionColors()
   PaintFrame(frame, C_PANEL[1], C_PANEL[2], C_PANEL[3], WindowOpacity())
+  HideMainChrome(frame)
   PaintAccentBits(frame)
   if ns.RefreshMinimapButton then
     ns.RefreshMinimapButton()
@@ -1431,12 +1490,14 @@ local function BuildDecorations(frame)
     frame.headerRule:SetWidth(72)
     frame.headerRule:SetHeight(1)
     SetSolid(frame.headerRule, C_LINE[1], C_LINE[2], C_LINE[3], 0.85)
+    frame.headerRule:Hide()
 
     frame.headerLift = frame:CreateTexture(nil, "BORDER")
     frame.headerLift:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -HEADER_BAND)
     frame.headerLift:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -HEADER_BAND)
     frame.headerLift:SetHeight(1)
     SetSolid(frame.headerLift, 1, 1, 1, 0.10)
+    frame.headerLift:Hide()
 
     frame.bodyWash = frame:CreateTexture(nil, "BACKGROUND")
     frame.bodyWash:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
@@ -1466,9 +1527,9 @@ local function BuildDecorations(frame)
     frame.ornateBanner:Hide()
 
     frame.crestEmblem = frame:CreateTexture(nil, "OVERLAY")
-    frame.crestEmblem:SetWidth(42)
-    frame.crestEmblem:SetHeight(42)
-    frame.crestEmblem:SetPoint("CENTER", frame, "TOP", 0, -10)
+    frame.crestEmblem:SetWidth(84)
+    frame.crestEmblem:SetHeight(84)
+    frame.crestEmblem:SetPoint("CENTER", frame, "TOP", 0, -2)
     frame.crestEmblem:Hide()
 
     frame.ornateEdgeLeft = frame:CreateTexture(nil, "OVERLAY")
@@ -1538,91 +1599,6 @@ local function BuildDecorations(frame)
   ns.ApplyDecorations()
 end
 
-local function ActiveTabButton(frame)
-  if currentTab == "rated" then
-    return frame.tabRated
-  end
-  if currentTab == "leagues" then
-    return frame.tabLeagues
-  end
-  if currentTab == "recent" then
-    return frame.tabRecent
-  end
-  if currentTab == "notifications" then
-    return frame.tabNotify
-  end
-  return frame.tabLadder
-end
-
-local function PlaceUnderline(frame, tab, x)
-  local line = frame.navUnderline
-  if not line or not tab then
-    return
-  end
-  if line.ClearAllPoints then
-    line:ClearAllPoints()
-  end
-  if x and frame.navBar then
-    line:SetPoint("BOTTOMLEFT", frame.navBar, "BOTTOMLEFT", x, 5)
-  else
-    line:SetPoint("BOTTOM", tab, "BOTTOM", 0, 5)
-  end
-  line:SetWidth(28)
-  line:SetHeight(2)
-  SetSolid(line, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
-  line:Show()
-end
-
-local function SlideTabUnderline(frame)
-  local tab = ActiveTabButton(frame)
-  if not frame.navUnderline or not tab then
-    return
-  end
-  local targetX
-  if tab.GetLeft and frame.navBar and frame.navBar.GetLeft and tab.GetWidth then
-    local left = tab:GetLeft()
-    local bar = frame.navBar:GetLeft()
-    local width = tab:GetWidth() or 28
-    if left and bar then
-      targetX = (left - bar) + ((width - 28) / 2)
-    end
-  end
-  if not targetX or not frame.navBar or not frame.navBar.SetScript then
-    PlaceUnderline(frame, tab, targetX)
-    frame.underlineX = targetX
-    return
-  end
-  if frame.underlineX == nil then
-    frame.underlineX = targetX
-    PlaceUnderline(frame, tab, targetX)
-    return
-  end
-  frame.underlineTarget = targetX
-  frame.underlineTab = tab
-  frame.navBar:SetScript("OnUpdate", function(_, elapsed)
-    local host = ns.mainFrame
-    if not host or host.underlineTarget == nil then
-      return
-    end
-    local current = host.underlineX or host.underlineTarget
-    local goal = host.underlineTarget
-    local step = (elapsed or 0) / 0.12
-    if math.abs(goal - current) <= 0.5 then
-      host.underlineX = goal
-      PlaceUnderline(host, host.underlineTab, goal)
-      host.underlineTarget = nil
-      return
-    end
-    if current < goal then
-      current = math.min(goal, current + ((goal - current) * math.min(1, step * 4)))
-    else
-      current = math.max(goal, current - ((current - goal) * math.min(1, step * 4)))
-    end
-    host.underlineX = current
-    PlaceUnderline(host, host.underlineTab, current)
-  end)
-end
-
 local function HighlightTabs(frame)
   local function PaintTab(tab, active)
     if not tab then
@@ -1634,17 +1610,44 @@ local function HighlightTabs(frame)
     if tab.underline then
       tab.underline:Hide()
     end
+    local function PaintTabChrome(on)
+      local edges = { tab.edgeTop, tab.edgeBot, tab.edgeLeft, tab.edgeRight }
+      if tab.fill then
+        if on then
+          SetSolid(tab.fill, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.92)
+          tab.fill:Show()
+        else
+          SetSolid(tab.fill, 0, 0, 0, 0)
+          tab.fill:Hide()
+        end
+      end
+      for i = 1, #edges do
+        if edges[i] then
+          if on then
+            SetSolid(edges[i], 0.910, 0.765, 0.416, 1)
+            edges[i]:Show()
+          else
+            edges[i]:Hide()
+          end
+        end
+      end
+    end
     if tab.locked then
       ColorLabel(tab.label, 0.42, 0.40, 0.36)
       if tab.label.SetAlpha then
         tab.label:SetAlpha(0.35)
       end
+      PaintTabChrome(false)
+      if tab.label.ClearAllPoints then
+        tab.label:ClearAllPoints()
+      end
+      tab.label:SetPoint("CENTER", tab, "CENTER", -8, 1)
       if tab.lockBody then
         tab.lockBody:Show()
         if tab.lockBody.ClearAllPoints then
           tab.lockBody:ClearAllPoints()
         end
-        tab.lockBody:SetPoint("LEFT", tab.label, "RIGHT", 4, 0)
+        tab.lockBody:SetPoint("LEFT", tab, "CENTER", 22, 0)
       end
       if tab.lockShackle then
         tab.lockShackle:Hide()
@@ -1665,9 +1668,17 @@ local function HighlightTabs(frame)
       if tab.lockShackle then
         tab.lockShackle:Hide()
       end
-      ColorLabel(tab.label, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+      PaintTabChrome(true)
+      if tab.label.ClearAllPoints then
+        tab.label:ClearAllPoints()
+      end
+      tab.label:SetPoint("CENTER", tab, "CENTER", 8, 1)
+      ColorLabel(tab.label, 0.910, 0.765, 0.416)
       if tab.icon then
         tab.icon:Show()
+      end
+      if tab.underline then
+        tab.underline:Show()
       end
       if tab.soon then
         tab.soon:Hide()
@@ -1676,6 +1687,11 @@ local function HighlightTabs(frame)
         pcall(tab.icon.SetVertexColor, tab.icon, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
       end
     else
+      PaintTabChrome(false)
+      if tab.label.ClearAllPoints then
+        tab.label:ClearAllPoints()
+      end
+      tab.label:SetPoint("CENTER", tab, "CENTER", 0, 1)
       ColorLabel(tab.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
       if tab.label.SetAlpha then
         tab.label:SetAlpha(1)
@@ -1722,7 +1738,7 @@ local function HighlightTabs(frame)
       if frame.tabLadder.icon.ClearAllPoints then
         frame.tabLadder.icon:ClearAllPoints()
       end
-      frame.tabLadder.icon:SetPoint("RIGHT", frame.tabLadder.label, "LEFT", -4, 0)
+      frame.tabLadder.icon:SetPoint("RIGHT", frame.tabLadder.label, "LEFT", -2, 0)
       frame.tabLadder.icon:Show()
     end
   end
@@ -1731,7 +1747,9 @@ local function HighlightTabs(frame)
   PaintTab(frame.tabLeagues, currentTab == "leagues")
   PaintTab(frame.tabRecent, currentTab == "recent")
   PaintTab(frame.tabNotify, currentTab == "notifications")
-  SlideTabUnderline(frame)
+  if frame.navUnderline then
+    frame.navUnderline:Hide()
+  end
 end
 
 local function ClearRow(row, cols)
@@ -2637,7 +2655,15 @@ local function RefreshHeader(frame)
   if not header then
     return
   end
-  SetTextIf(header.pill.label, ZoneOrSeason())
+  if frame.zoneSubtitle then
+    SetTextIf(frame.zoneSubtitle, ZoneOrSeason())
+  end
+  if header.pill then
+    if header.pill.label then
+      SetTextIf(header.pill.label, ZoneOrSeason())
+    end
+    header.pill:Hide()
+  end
   if header.pillA then
     header.pillA:Hide()
   end
@@ -2693,7 +2719,7 @@ local function FitWindowHeight(frame, rows)
     shown = LADDER_MAX_ROWS
   end
   local top = HEADER_BAND + 4 + ZONE_H + 8 + TITLE_H + 4 + SUB_H + 8
-  local bottom = NAV_H + 8 + INFO_H + 8
+  local bottom = TICKER_BOTTOM + INFO_H + 6
   local list = SECTION_H + 8 + shown * (ROW_H + ROW_GAP) + 12
   local height = top + list + bottom
   if height < WINDOW_MIN_H then
@@ -3239,20 +3265,35 @@ function ns.InitUI()
   frame.title = frame.header.title
   frame.banner = frame.header
 
-  frame.brandTitle = MakeLabel(frame, Font("title"), 22)
-  frame.brandTitle:SetPoint("CENTER", frame, "TOP", 0, -108)
+  frame.brandTitle = MakeLabel(frame, Font("title"), 30)
+  frame.brandTitle:SetPoint("CENTER", frame, "TOP", 0, -76)
   frame.brandTitle:SetText("DuelBook")
   if frame.brandTitle.SetFont then
-    local ok = pcall(frame.brandTitle.SetFont, frame.brandTitle, "Fonts\\MORPHEUS.TTF", 22, "")
+    local ok = pcall(frame.brandTitle.SetFont, frame.brandTitle, "Fonts\\MORPHEUS.TTF", 30, "")
     if not ok then
-      pcall(frame.brandTitle.SetFont, frame.brandTitle, "Fonts\\FRIZQT__.TTF", 22, "")
+      pcall(frame.brandTitle.SetFont, frame.brandTitle, "Fonts\\FRIZQT__.TTF", 28, "")
     end
   end
-  ColorLabel(frame.brandTitle, 0.86, 0.70, 0.32)
+  if frame.brandTitle.SetShadowOffset then
+    pcall(frame.brandTitle.SetShadowOffset, frame.brandTitle, 1, -1)
+  end
+  if frame.brandTitle.SetShadowColor then
+    pcall(frame.brandTitle.SetShadowColor, frame.brandTitle, 0, 0, 0, 0.85)
+  end
+  ColorLabel(frame.brandTitle, 0.910, 0.765, 0.416)
   if frame.brandTitle.SetWidth then
-    frame.brandTitle:SetWidth(180)
+    frame.brandTitle:SetWidth(240)
   end
   Justify(frame.brandTitle, "CENTER")
+
+  frame.zoneSubtitle = MakeLabel(frame, Font("muted"), 11)
+  frame.zoneSubtitle:SetPoint("TOP", frame.brandTitle, "BOTTOM", 0, -2)
+  if frame.zoneSubtitle.SetWidth then
+    frame.zoneSubtitle:SetWidth(220)
+  end
+  Justify(frame.zoneSubtitle, "CENTER")
+  frame.zoneSubtitle:SetText("")
+  ColorLabel(frame.zoneSubtitle, 0.62, 0.56, 0.46)
 
   -- seasonText stays on the frame so older checks can still read the test-season line.
   frame.seasonText = MakeLabel(frame, Font("muted"), 11)
@@ -3266,7 +3307,10 @@ function ns.InitUI()
     "Interface\\GossipFrame\\BinderGossipIcon",
   }, "Options")
   -- Buttons sit inside the header band, clear of the right pauldron.
-  frame.settingsButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -64, -148)
+  frame.settingsButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -72, -108)
+  if frame.settingsButton.icon and frame.settingsButton.icon.SetVertexColor then
+    pcall(frame.settingsButton.icon.SetVertexColor, frame.settingsButton.icon, 0.910, 0.765, 0.416, 1)
+  end
   frame.settingsButton:SetScript("OnClick", function()
     if ns.ToggleOptions then
       ns.ToggleOptions()
@@ -3287,21 +3331,36 @@ function ns.InitUI()
   if frame.closeButton.icon then
     frame.closeButton.icon:Hide()
   end
-  frame.closeButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -36, -148)
+  frame.closeButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -46, -108)
   frame.closeButton:SetScript("OnClick", function()
     frame:Hide()
   end)
   if frame.closeButton.label then
     frame.closeButton.label:SetText("X")
   else
-    frame.closeButton.xLabel = MakeLabel(frame.closeButton, Font("small"), 12)
-    frame.closeButton.xLabel:SetPoint("CENTER", frame.closeButton, "CENTER", 0, 0)
+    frame.closeButton.xLabel = MakeLabel(frame.closeButton, Font("title"), 16)
+    frame.closeButton.xLabel:SetPoint("CENTER", frame.closeButton, "CENTER", 0, 1)
     frame.closeButton.xLabel:SetText("X")
-    ColorLabel(frame.closeButton.xLabel, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
+    if frame.closeButton.xLabel.SetFont then
+      pcall(frame.closeButton.xLabel.SetFont, frame.closeButton.xLabel, "Fonts\\FRIZQT__.TTF", 16, "")
+    end
+    ColorLabel(frame.closeButton.xLabel, 0.910, 0.765, 0.416)
   end
+  frame.closeButton:SetScript("OnLeave", function(self)
+    HideTip()
+    if self.xLabel then
+      ColorLabel(self.xLabel, 0.910, 0.765, 0.416)
+    end
+  end)
+  frame.closeButton:SetScript("OnEnter", function(self)
+    if self.xLabel then
+      ColorLabel(self.xLabel, 1, 0.92, 0.62)
+    end
+    ShowTip(self, self.tipText)
+  end)
 
   local contentTop = -(L.HEADER_BAND + 4 + L.ZONE_H + 8 + L.TITLE_H + 4 + L.SUB_H + 8)
-  local bottomStack = L.NAV_H + 36 + L.INFO_H + 8
+  local bottomStack = L.TICKER_BOTTOM + L.INFO_H + 6
 
   frame.ladderPanel = CreateFrame("Frame", nil, frame)
   frame.ladderPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X, contentTop)
@@ -3406,7 +3465,7 @@ function ns.InitUI()
 
   frame.notifyPanel = CreateFrame("Frame", nil, frame)
   frame.notifyPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X, contentTop)
-  frame.notifyPanel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(L.PAD + L.GUTTER_W + 4), L.NAV_H + L.PAD + 28)
+  frame.notifyPanel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(L.PAD + L.GUTTER_W + 4), L.TICKER_BOTTOM + 24)
   frame.notifyPanel:Hide()
   frame.notifyEmpty = MakeLabel(frame.notifyPanel, Font("muted"), 12)
   frame.notifyEmpty:SetPoint("TOPLEFT", frame.notifyPanel, "TOPLEFT", 4, -8)
@@ -3438,7 +3497,7 @@ function ns.InitUI()
     frame.notifyRows[i] = row
   end
   frame.notifyClear = MakeButton(frame, "Clear", 72, 22, false)
-  frame.notifyClear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -L.PAD, L.NAV_H + 8)
+  frame.notifyClear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -L.PAD, L.TICKER_BOTTOM)
   frame.notifyClear:SetScript("OnClick", function()
     if ns.ClearNotifications then
       ns.ClearNotifications()
@@ -3447,7 +3506,7 @@ function ns.InitUI()
   frame.notifyClear:Hide()
 
   frame.updateBanner = MakeLabel(frame, Font("muted"), 11)
-  frame.updateBanner:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.NAV_H + 4)
+  frame.updateBanner:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.TICKER_BOTTOM + L.INFO_H + 4)
   frame.updateBanner:SetText("")
   ColorLabel(frame.updateBanner, L.C_ACCENT[1], L.C_ACCENT[2], L.C_ACCENT[3])
   frame.updateBanner:Hide()
@@ -3455,7 +3514,7 @@ function ns.InitUI()
   frame.updateBox = CreateFrame("EditBox", nil, frame)
   frame.updateBox:SetWidth(L.WINDOW_W - (L.PAD * 2))
   frame.updateBox:SetHeight(20)
-  frame.updateBox:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.NAV_H + 18)
+  frame.updateBox:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.TICKER_BOTTOM + L.INFO_H + 18)
   if frame.updateBox.SetAutoFocus then
     frame.updateBox:SetAutoFocus(false)
   end
@@ -3473,7 +3532,7 @@ function ns.InitUI()
   frame.updateBox:Hide()
 
   frame.infoCard = MakePanel(frame, L.C_CARD[1], L.C_CARD[2], L.C_CARD[3], 1)
-  frame.infoCard:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.NAV_H + 8)
+  frame.infoCard:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.TICKER_BOTTOM)
   frame.infoCard:SetWidth(L.WINDOW_W - (L.PAD * 2))
   frame.infoCard:SetHeight(L.INFO_H)
   frame.infoCard._layoutW = L.WINDOW_W - (L.PAD * 2)
@@ -3506,7 +3565,7 @@ function ns.InitUI()
   ColorLabel(frame.infoBody, L.C_MUTED[1], L.C_MUTED[2], L.C_MUTED[3])
 
   frame.ladderPrimary = MakeButton(frame, "Open Ranked", L.WINDOW_W - (L.PAD * 2), L.PRIMARY_H, true)
-  frame.ladderPrimary:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.NAV_H + L.PAD)
+  frame.ladderPrimary:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.TICKER_BOTTOM + L.INFO_H + 4)
   frame.ladderPrimary:SetScript("OnClick", function()
     SelectTab("rated")
   end)
@@ -3519,7 +3578,7 @@ function ns.InitUI()
 
   frame.ratedPanel = MakePanel(frame, L.C_PANEL[1], L.C_PANEL[2], L.C_PANEL[3], 0)
   frame.ratedPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.PAD, contentTop)
-  frame.ratedPanel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -L.PAD, L.NAV_H + 8)
+  frame.ratedPanel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -L.PAD, L.TICKER_BOTTOM)
   frame.ratedPanel:Hide()
 
   frame.champCard = MakePanel(frame.ratedPanel, L.C_CARD[1], L.C_CARD[2], L.C_CARD[3], 1)
@@ -3751,8 +3810,8 @@ function ns.InitUI()
   end
 
   frame.navBar = MakePanel(frame, L.C_NAV[1], L.C_NAV[2], L.C_NAV[3], 1)
-  frame.navBar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 18, 34)
-  frame.navBar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -18, 34)
+  frame.navBar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, L.NAV_BOTTOM)
+  frame.navBar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, L.NAV_BOTTOM)
   frame.navBar:SetHeight(L.NAV_H)
   frame.navBar._layoutH = L.NAV_H
   if frame.navBar.CreateTexture then
@@ -3763,13 +3822,13 @@ function ns.InitUI()
     frame.navUnderline:Hide()
   end
 
-  local tabW = math.floor((L.WINDOW_W - 8) / 5)
+  local tabW = math.floor((L.WINDOW_W - 40 - 4) / 5)
   frame.tabLadder = MakeTab(frame.navBar, "Ladder", {
     "Interface\\Icons\\Achievement_Arena_2v2_7",
     "Interface\\Icons\\Ability_DualWield",
     "Interface\\Icons\\INV_Sword_04",
   }, tabW)
-  frame.tabLadder:SetPoint("BOTTOMLEFT", frame.navBar, "BOTTOMLEFT", 4, 4)
+  frame.tabLadder:SetPoint("BOTTOMLEFT", frame.navBar, "BOTTOMLEFT", 2, 4)
   frame.tabLadder:SetScript("OnClick", function()
     SelectTab("ladder")
   end)
@@ -3821,9 +3880,9 @@ function ns.InitUI()
   end)
   if frame.tabNotify.CreateTexture then
     frame.notifyBadge = frame.tabNotify:CreateTexture(nil, "OVERLAY")
-    frame.notifyBadge:SetWidth(14)
-    frame.notifyBadge:SetHeight(14)
-    frame.notifyBadge:SetPoint("TOPRIGHT", frame.tabNotify, "TOPRIGHT", -4, -2)
+    frame.notifyBadge:SetWidth(12)
+    frame.notifyBadge:SetHeight(12)
+    frame.notifyBadge:SetPoint("TOPRIGHT", frame.tabNotify, "TOPRIGHT", -2, -2)
     SetSolid(frame.notifyBadge, 0.86, 0.16, 0.14, 1)
     frame.notifyBadge:Hide()
     frame.notifyCount = MakeLabel(frame.tabNotify, Font("small"), 10)

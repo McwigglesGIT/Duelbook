@@ -4,6 +4,16 @@ All notable changes to DuelBook are listed here. The format follows [Keep a Chan
 
 DuelBook is in an alpha test season. Ratings shown now reset at the full release.
 
+## [0.7.7] - 2026-12-29
+
+### Fixed
+
+- The recent-duel line sits on its own row above the tab bar, so Ladder, Ranked, and Leagues stay readable.
+- Tabs fit inside the frame. The active tab is a filled faction button with a gold edge. Ranked and Leagues show the padlock to the right of the label.
+- The Notifications count stays inside the frame, at the top-right of that tab.
+- The old top border line, header rule, and zone band are gone. The title is large gold `DuelBook` under the crest, with the zone as a small subtitle.
+- Options and Close sit inside the top-right of the content area. The Horde crest is scaled to fill the shield. Alliance uses the same header and tab layout.
+
 ## [0.7.6] - 2026-12-29
 
 ### Changed
