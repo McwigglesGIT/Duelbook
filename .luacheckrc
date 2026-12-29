@@ -1,7 +1,7 @@
 -- Luacheck settings for DuelBook.
 -- WoW runs Lua 5.1 and provides its own globals (CreateFrame, UnitLevel, and so on).
 std = "lua51"
-exclude_files = { "tools/extract_bugs.py", "tools/make_mock_070.py", "tools/make_mock_071.py", "tools/make_mock_072.py", "tools/make_mock_075.py", "tools/make_corners.py" }
+exclude_files = { "tools/extract_bugs.py", "tools/make_mock_070.py", "tools/make_mock_071.py", "tools/make_mock_072.py", "tools/make_mock_075.py", "tools/make_mock_076.py", "tools/slice_frame_076.py", "tools/make_corners.py" }
 max_line_length = false
 codes = true
 

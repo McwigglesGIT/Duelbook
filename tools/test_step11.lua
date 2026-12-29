@@ -1,4 +1,4 @@
--- Offline tests for DuelBook 0.7.5 hardening, toast queue, and sound fallback.
+-- Offline tests for DuelBook 0.7.6 hardening, toast queue, and sound fallback.
 
 local failed = 0
 local passed = 0
@@ -186,7 +186,7 @@ DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.5", ns.VERSION == "0.7.5")
+check("version is 0.7.6", ns.VERSION == "0.7.6")
 check("victory sound defaults to announcer", DuelBookDB.settings.victorySound == "announcer")
 check("defeat sound defaults to announcer", DuelBookDB.settings.defeatSound == "announcer")
 check("banner starts on", DuelBookDB.settings.showDuelBanner ~= false)

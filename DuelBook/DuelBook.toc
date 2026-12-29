@@ -2,7 +2,7 @@
 ## Title: DuelBook
 ## Notes: Level-bracket public duel tracker. Ranked Weekly and Leagues coming soon.
 ## Author: DuelBook
-## Version: 0.7.5
+## Version: 0.7.6
 ## SavedVariables: DuelBookDB
 
 Core.lua

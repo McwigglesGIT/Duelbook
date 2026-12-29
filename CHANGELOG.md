@@ -4,6 +4,17 @@ All notable changes to DuelBook are listed here. The format follows [Keep a Chan
 
 DuelBook is in an alpha test season. Ratings shown now reset at the full release.
 
+## [0.7.6] - 2026-12-29
+
+### Changed
+
+- The main window uses the ornate Alliance and Horde frames. The old floating pauldrons are gone.
+- The title is a gold serif `DuelBook` under the crest. The bracket menu uses a chevron texture.
+- Top three ladder rows use gold, silver, and bronze tint, a laurel, and a crown.
+- Ranked and Leagues stay locked, with a padlock and the tooltip `Season 1 coming soon`.
+- Toasts and Options use the same faction panel colours and frame edges.
+- Schema stays 9. Test season stays on. The recorded Announcer voice lines stay in place.
+
 ## [0.7.5] - 2026-12-29
 
 ### Added

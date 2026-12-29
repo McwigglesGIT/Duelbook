@@ -1,5 +1,5 @@
 -- DuelBook UI.lua
--- 0.7.5 window: fitted ladder, locked Ranked and Leagues, and faction polish.
+-- 0.7.6 window: ornate faction frame, locked Ranked and Leagues, and ladder polish.
 --
 -- One outer frame, spacing and thin dividers, and flat rows.
 -- Panels use CreateTexture solid fills. Chamfered corners use small alpha TGAs.
@@ -12,15 +12,15 @@
 local addonName, ns = ...
 
 -- Layout constants. Tweak these first when the window needs a nudge.
-local WINDOW_W = 460
-local WINDOW_H = 488
-local WINDOW_MIN_H = 420
-local WINDOW_MAX_H = 560
-local PAD = 16
-local NAV_H = 32
+local WINDOW_W = 560
+local WINDOW_H = 640
+local WINDOW_MIN_H = 640
+local WINDOW_MAX_H = 640
+local PAD = 36
+local NAV_H = 44
 local PRIMARY_H = 36
 local INFO_H = 20
-local ROW_H = 22
+local ROW_H = 26
 local CARD_H = 34
 local SECTION_H = 16
 local GUTTER_W = 8
@@ -30,15 +30,14 @@ local SUB_H = 16
 local PILL_H = 20
 local CONTENT_X = PAD
 local CONTENT_W = WINDOW_W - (PAD * 2) - GUTTER_W - 4
-local LADDER_MAX_ROWS = 12
-local RECENT_MAX_ROWS = 12
+local LADDER_MAX_ROWS = 10
+local RECENT_MAX_ROWS = 10
 local SIGNUP_ROWS = 4
 local RATED_LADDER_ROWS = 3
 local RATED_RECENT_ROWS = 2
 local LIVE_INTERVAL = 0.5
--- Header band holds the DuelBook title and the cog/close buttons.
--- Pauldrons overlap only this band, and only at the outer corners.
-local HEADER_BAND = 32
+-- Header band holds the ornate banner, the DuelBook title, and the cog/close buttons.
+local HEADER_BAND = 168
 local ZONE_H = 16
 local ARMOUR_TOP = 0
 local CHAMFER = 12
@@ -46,12 +45,12 @@ local BUTTON_CUT = 6
 local NOTIFY_ROWS = 12
 
 -- Ladder columns, measured from the left of the content area.
-local COL_RANK_X, COL_RANK_W = 4, 18
-local COL_EMBLEM_X = 24
-local COL_NAME_X, COL_NAME_W = 44, 248
-local COL_W_X, COL_W_W = 292, 28
-local COL_L_X, COL_L_W = 320, 28
-local COL_RATING_X, COL_RATING_W = 348, 64
+local COL_RANK_X, COL_RANK_W = 4, 28
+local COL_EMBLEM_X = 34
+local COL_NAME_X, COL_NAME_W = 56, 248
+local COL_W_X, COL_W_W = 308, 36
+local COL_L_X, COL_L_W = 346, 36
+local COL_RATING_X, COL_RATING_W = 386, 72
 local ROW_GAP = 2
 
 -- Recent columns.
@@ -148,6 +147,8 @@ local PlaceRatedSections
 local refreshing = false
 local HideEmblem
 local HideLadderWidgets
+local LoadDecorTexture
+local MediaPath
 
 ns.backdropStatus = {
   path = "not built yet",
@@ -727,10 +728,16 @@ local function PaintRow(row, selected)
     SetSolid(row.stripe, C_CARD_SEL[1], C_CARD_SEL[2], C_CARD_SEL[3], 0.35)
   elseif row.hovered then
     SetSolid(row.stripe, 1, 1, 1, 0.06)
+  elseif row.medalRank == 1 then
+    SetSolid(row.stripe, 0.55, 0.42, 0.12, 0.28)
+  elseif row.medalRank == 2 then
+    SetSolid(row.stripe, 0.55, 0.57, 0.62, 0.22)
+  elseif row.medalRank == 3 then
+    SetSolid(row.stripe, 0.48, 0.28, 0.12, 0.24)
   elseif row.alt then
-    SetSolid(row.stripe, 1, 1, 1, 0.02)
+    SetSolid(row.stripe, 1, 1, 1, 0.035)
   else
-    SetSolid(row.stripe, 0, 0, 0, 0)
+    SetSolid(row.stripe, 0, 0, 0, 0.08)
   end
   if row.accentBar then
     if row.medal or row.mine then
@@ -817,15 +824,20 @@ local function MakeTab(parent, text, iconPaths, width)
     tab.underline:Hide()
     -- Small padlock: shackle over a body. Shown only while the tab is locked.
     tab.lockShackle = tab:CreateTexture(nil, "OVERLAY")
-    tab.lockShackle:SetWidth(6)
-    tab.lockShackle:SetHeight(4)
-    SetSolid(tab.lockShackle, C_MUTED[1], C_MUTED[2], C_MUTED[3], 0.45)
+    tab.lockShackle:SetWidth(1)
+    tab.lockShackle:SetHeight(1)
     tab.lockShackle:Hide()
     tab.lockBody = tab:CreateTexture(nil, "OVERLAY")
-    tab.lockBody:SetWidth(8)
-    tab.lockBody:SetHeight(6)
-    SetSolid(tab.lockBody, C_MUTED[1], C_MUTED[2], C_MUTED[3], 0.50)
+    tab.lockBody:SetWidth(12)
+    tab.lockBody:SetHeight(12)
+    if not LoadDecorTexture(tab.lockBody, MediaPath("Lock")) then
+      SetSolid(tab.lockBody, C_MUTED[1], C_MUTED[2], C_MUTED[3], 0.50)
+    end
     tab.lockBody:Hide()
+    tab.icon = tab:CreateTexture(nil, "OVERLAY")
+    tab.icon:SetWidth(16)
+    tab.icon:SetHeight(16)
+    tab.icon:Hide()
   end
   tab.label = MakeLabel(tab, Font("small"), 12)
   tab.label:SetPoint("CENTER", tab, "CENTER", 0, 1)
@@ -1090,6 +1102,16 @@ function ns.ApplyFactionColors()
   CopyColor(C_ACCENT, colors.accent)
   CopyColor(C_ACCENT_DIM, colors.dim)
   CopyColor(C_LINE, colors.line)
+  if theme == "alliance" then
+    C_PANEL[1], C_PANEL[2], C_PANEL[3] = 0.035, 0.055, 0.110
+    C_NAV[1], C_NAV[2], C_NAV[3] = 0.025, 0.040, 0.080
+  elseif theme == "horde" then
+    C_PANEL[1], C_PANEL[2], C_PANEL[3] = 0.110, 0.028, 0.024
+    C_NAV[1], C_NAV[2], C_NAV[3] = 0.070, 0.016, 0.014
+  else
+    C_PANEL[1], C_PANEL[2], C_PANEL[3] = 0.078, 0.067, 0.055
+    C_NAV[1], C_NAV[2], C_NAV[3] = 0.050, 0.042, 0.034
+  end
   ns.activeTheme = theme
   return theme
 end
@@ -1123,7 +1145,7 @@ local function MakeDecorFrame(parent, name)
   return decor
 end
 
-local function LoadDecorTexture(tex, paths)
+LoadDecorTexture = function(tex, paths)
   if not tex then
     return false
   end
@@ -1141,19 +1163,42 @@ local function LoadDecorTexture(tex, paths)
   return false
 end
 
-local function PauldronPaths(theme, side)
+local function FramePiecePaths(theme, piece)
   local faction = theme == "alliance" and "Alliance" or "Horde"
   return {
-    "Interface\\AddOns\\DuelBook\\Media\\" .. faction .. "-Pauldron-" .. side,
-    "Interface\\AddOns\\Duelbook\\Media\\" .. faction .. "-Pauldron-" .. side,
+    "Interface\\AddOns\\DuelBook\\Media\\" .. faction .. "-" .. piece,
+    "Interface\\AddOns\\Duelbook\\Media\\" .. faction .. "-" .. piece,
   }
 end
 
-local function TintPauldron(tex)
-  if tex and tex.SetVertexColor then
-    pcall(tex.SetVertexColor, tex, 1, 1, 1, 1)
+MediaPath = function(name)
+  return {
+    "Interface\\AddOns\\DuelBook\\Media\\" .. name,
+    "Interface\\AddOns\\Duelbook\\Media\\" .. name,
+  }
+end
+
+local function SetCoord(tex, left, right, top, bottom)
+  if tex and tex.SetTexCoord then
+    pcall(tex.SetTexCoord, tex, left, right, top, bottom)
   end
 end
+
+-- Texcoords match the padded slices written by tools/slice_frame_076.py.
+local FRAME_COORD = {
+  alliance = {
+    banner = { 0, 1, 0, 0.8046875 },
+    edgeL = { 0.3125, 0.6875, 0, 1 },
+    edgeR = { 0.3125, 0.6875, 0, 1 },
+    bottom = { 0, 1, 0.25, 1 },
+  },
+  horde = {
+    banner = { 0, 1, 0, 0.92578125 },
+    edgeL = { 0.21875, 0.765625, 0, 1 },
+    edgeR = { 0.21875, 0.765625, 0, 1 },
+    bottom = { 0, 1, 0.296875, 1 },
+  },
+}
 
 local function PaintHeaderBand(frame, theme)
   if not frame.headerBand then
@@ -1170,25 +1215,6 @@ local function PaintHeaderBand(frame, theme)
     end
     SetSolid(frame.headerRule, r, g, b, 1)
   end
-end
-
--- Built-in 1.60.1 faction crests. Missing files hide the watermark.
-local function WatermarkPaths(theme)
-  if theme == "alliance" then
-    return {
-      "Interface\\TargetingFrame\\UI-PVP-Alliance",
-      "Interface\\PVPFrame\\PVP-Currency-Alliance",
-      "Interface\\GroupFrame\\UI-Group-PVP-Alliance",
-    }
-  end
-  if theme == "horde" then
-    return {
-      "Interface\\TargetingFrame\\UI-PVP-Horde",
-      "Interface\\PVPFrame\\PVP-Currency-Horde",
-      "Interface\\GroupFrame\\UI-Group-PVP-Horde",
-    }
-  end
-  return {}
 end
 
 local function PaintAccentBits(frame)
@@ -1265,24 +1291,87 @@ function ns.ApplyDecorations()
 
   -- Neutral has no pauldrons. Shoulder armor still hides Horde and Alliance art.
   local wear = show and theme ~= "neutral"
-  if frame.pauldronLeft then
-    if wear then
-      frame.pauldronLeft.loaded = LoadDecorTexture(frame.pauldronLeft.art, PauldronPaths(theme, "Left"))
+  local coord = FRAME_COORD[theme]
+  if frame.ornateBanner then
+    local loaded = wear and LoadDecorTexture(frame.ornateBanner, FramePiecePaths(theme, "Banner"))
+    if loaded and coord then
+      SetCoord(frame.ornateBanner, coord.banner[1], coord.banner[2], coord.banner[3], coord.banner[4])
+      frame.ornateBanner:Show()
+    else
+      frame.ornateBanner:Hide()
     end
-    if wear and frame.pauldronLeft.loaded then
+  end
+  if frame.ornateEdgeLeft then
+    local loaded = wear and LoadDecorTexture(frame.ornateEdgeLeft, FramePiecePaths(theme, "Edge-Left"))
+    if loaded and coord then
+      SetCoord(frame.ornateEdgeLeft, coord.edgeL[1], coord.edgeL[2], coord.edgeL[3], coord.edgeL[4])
+      frame.ornateEdgeLeft:Show()
+    else
+      frame.ornateEdgeLeft:Hide()
+    end
+  end
+  if frame.ornateEdgeRight then
+    local loaded = wear and LoadDecorTexture(frame.ornateEdgeRight, FramePiecePaths(theme, "Edge-Right"))
+    if loaded and coord then
+      SetCoord(frame.ornateEdgeRight, coord.edgeR[1], coord.edgeR[2], coord.edgeR[3], coord.edgeR[4])
+      frame.ornateEdgeRight:Show()
+    else
+      frame.ornateEdgeRight:Hide()
+    end
+  end
+  if frame.ornateBottom then
+    local loaded = wear and LoadDecorTexture(frame.ornateBottom, FramePiecePaths(theme, "Bottom"))
+    if loaded and coord then
+      SetCoord(frame.ornateBottom, coord.bottom[1], coord.bottom[2], coord.bottom[3], coord.bottom[4])
+      frame.ornateBottom:Show()
+    else
+      frame.ornateBottom:Hide()
+    end
+  end
+  if frame.ornateCornerBL then
+    local loaded = wear and LoadDecorTexture(frame.ornateCornerBL, FramePiecePaths(theme, "Corner-BL"))
+    if loaded then frame.ornateCornerBL:Show() else frame.ornateCornerBL:Hide() end
+  end
+  if frame.ornateCornerBR then
+    local loaded = wear and LoadDecorTexture(frame.ornateCornerBR, FramePiecePaths(theme, "Corner-BR"))
+    if loaded then frame.ornateCornerBR:Show() else frame.ornateCornerBR:Hide() end
+  end
+  if frame.crestEmblem then
+    -- Horde shield is empty in the art. Alliance keeps its painted lion.
+    if wear and theme == "horde" then
+      local loaded = LoadDecorTexture(frame.crestEmblem, {
+        "Interface\\TargetingFrame\\UI-PVP-Horde",
+        "Interface\\Icons\\INV_BannerPVP_01",
+      })
+      if loaded then
+        if frame.crestEmblem.SetTexCoord then
+          pcall(frame.crestEmblem.SetTexCoord, frame.crestEmblem, 0, 0.65625, 0, 0.65625)
+        end
+        frame.crestEmblem:Show()
+      else
+        frame.crestEmblem:Hide()
+      end
+    else
+      frame.crestEmblem:Hide()
+    end
+  end
+  -- Old shoulder frames stay for the armour toggle and the mouse checks.
+  if frame.pauldronLeft then
+    if frame.pauldronLeft.art then
+      frame.pauldronLeft.art:Hide()
+    end
+    if wear then
       frame.pauldronLeft:Show()
-      TintPauldron(frame.pauldronLeft.art)
     else
       frame.pauldronLeft:Hide()
     end
   end
   if frame.pauldronRight then
-    if wear then
-      frame.pauldronRight.loaded = LoadDecorTexture(frame.pauldronRight.art, PauldronPaths(theme, "Right"))
+    if frame.pauldronRight.art then
+      frame.pauldronRight.art:Hide()
     end
-    if wear and frame.pauldronRight.loaded then
+    if wear then
       frame.pauldronRight:Show()
-      TintPauldron(frame.pauldronRight.art)
     else
       frame.pauldronRight:Hide()
     end
@@ -1295,23 +1384,7 @@ function ns.ApplyDecorations()
     end
   end
   if frame.watermark then
-    local paths = WatermarkPaths(theme)
-    local loaded = #paths > 0 and LoadDecorTexture(frame.watermark, paths)
-    if loaded then
-      if frame.watermark.SetTexCoord then
-        -- TargetingFrame PvP icons keep the crest in the upper-left of the file.
-        pcall(frame.watermark.SetTexCoord, frame.watermark, 0, 0.65625, 0, 0.65625)
-      end
-      if frame.watermark.SetVertexColor then
-        pcall(frame.watermark.SetVertexColor, frame.watermark, 1, 1, 1, 0.05)
-      end
-      if frame.watermark.SetAlpha then
-        pcall(frame.watermark.SetAlpha, frame.watermark, 0.05)
-      end
-      frame.watermark:Show()
-    else
-      frame.watermark:Hide()
-    end
+    frame.watermark:Hide()
   end
 end
 
@@ -1385,6 +1458,48 @@ local function BuildDecorations(frame)
     frame.watermark:SetHeight(128)
     frame.watermark:SetPoint("CENTER", frame, "CENTER", 0, -8)
     frame.watermark:Hide()
+
+    frame.ornateBanner = frame:CreateTexture(nil, "OVERLAY")
+    frame.ornateBanner:SetWidth(WINDOW_W + 16)
+    frame.ornateBanner:SetHeight(210)
+    frame.ornateBanner:SetPoint("TOP", frame, "TOP", 0, 52)
+    frame.ornateBanner:Hide()
+
+    frame.crestEmblem = frame:CreateTexture(nil, "OVERLAY")
+    frame.crestEmblem:SetWidth(42)
+    frame.crestEmblem:SetHeight(42)
+    frame.crestEmblem:SetPoint("CENTER", frame, "TOP", 0, -10)
+    frame.crestEmblem:Hide()
+
+    frame.ornateEdgeLeft = frame:CreateTexture(nil, "OVERLAY")
+    frame.ornateEdgeLeft:SetWidth(22)
+    frame.ornateEdgeLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", -4, -150)
+    frame.ornateEdgeLeft:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -4, 28)
+    frame.ornateEdgeLeft:Hide()
+
+    frame.ornateEdgeRight = frame:CreateTexture(nil, "OVERLAY")
+    frame.ornateEdgeRight:SetWidth(22)
+    frame.ornateEdgeRight:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 4, -150)
+    frame.ornateEdgeRight:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 4, 28)
+    frame.ornateEdgeRight:Hide()
+
+    frame.ornateBottom = frame:CreateTexture(nil, "OVERLAY")
+    frame.ornateBottom:SetWidth(WINDOW_W + 8)
+    frame.ornateBottom:SetHeight(56)
+    frame.ornateBottom:SetPoint("BOTTOM", frame, "BOTTOM", 0, -16)
+    frame.ornateBottom:Hide()
+
+    frame.ornateCornerBL = frame:CreateTexture(nil, "OVERLAY")
+    frame.ornateCornerBL:SetWidth(52)
+    frame.ornateCornerBL:SetHeight(52)
+    frame.ornateCornerBL:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -8, -10)
+    frame.ornateCornerBL:Hide()
+
+    frame.ornateCornerBR = frame:CreateTexture(nil, "OVERLAY")
+    frame.ornateCornerBR:SetWidth(52)
+    frame.ornateCornerBR:SetHeight(52)
+    frame.ornateCornerBR:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 8, -10)
+    frame.ornateCornerBR:Hide()
   end
 
   local left = MakeDecorFrame(frame, "DuelBookPauldronLeft")
@@ -1394,7 +1509,8 @@ local function BuildDecorations(frame)
   if left.CreateTexture then
     left.art = left:CreateTexture(nil, "OVERLAY")
     left.art:SetAllPoints(left)
-    left.loaded = LoadDecorTexture(left.art, PauldronPaths(ns.ResolveFactionTheme(), "Left"))
+    left.art:Hide()
+    left.loaded = false
   end
   if not left.loaded then
     left:Hide()
@@ -1408,7 +1524,8 @@ local function BuildDecorations(frame)
   if right.CreateTexture then
     right.art = right:CreateTexture(nil, "OVERLAY")
     right.art:SetAllPoints(right)
-    right.loaded = LoadDecorTexture(right.art, PauldronPaths(ns.ResolveFactionTheme(), "Right"))
+    right.art:Hide()
+    right.loaded = false
   end
   if not right.loaded then
     right:Hide()
@@ -1527,14 +1644,13 @@ local function HighlightTabs(frame)
         if tab.lockBody.ClearAllPoints then
           tab.lockBody:ClearAllPoints()
         end
-        tab.lockBody:SetPoint("LEFT", tab.label, "RIGHT", 5, -1)
+        tab.lockBody:SetPoint("LEFT", tab.label, "RIGHT", 4, 0)
       end
       if tab.lockShackle then
-        tab.lockShackle:Show()
-        if tab.lockShackle.ClearAllPoints then
-          tab.lockShackle:ClearAllPoints()
-        end
-        tab.lockShackle:SetPoint("BOTTOM", tab.lockBody, "TOP", 0, -1)
+        tab.lockShackle:Hide()
+      end
+      if tab.icon then
+        tab.icon:Hide()
       end
       if tab.underline then
         tab.underline:Hide()
@@ -1578,14 +1694,37 @@ local function HighlightTabs(frame)
   if frame.tabRated then
     frame.tabRated.locked = not (ns.RankedEnabled and ns.RankedEnabled())
     frame.tabRated.tipTitle = "Ranked Weekly"
-    frame.tabRated.tipBody = "Coming soon. Moderated weekly battles for the top spot."
+    frame.tabRated.tipBody = "Season 1 coming soon"
     frame.tabRated.tipText = nil
   end
   if frame.tabLeagues then
     frame.tabLeagues.locked = not (ns.LeaguesEnabled and ns.LeaguesEnabled())
     frame.tabLeagues.tipTitle = "Leagues"
-    frame.tabLeagues.tipBody = "Private March-Madness style brackets for your guild."
+    frame.tabLeagues.tipBody = "Season 1 coming soon"
     frame.tabLeagues.tipText = nil
+  end
+  if frame.tabLadder and frame.tabLadder.icon then
+    local theme = ns.ResolveFactionTheme and ns.ResolveFactionTheme() or "neutral"
+    local paths = {
+      "Interface\\TargetingFrame\\UI-PVP-Horde",
+      "Interface\\Icons\\INV_BannerPVP_01",
+    }
+    if theme == "alliance" then
+      paths = {
+        "Interface\\TargetingFrame\\UI-PVP-Alliance",
+        "Interface\\Icons\\INV_BannerPVP_02",
+      }
+    end
+    if LoadDecorTexture(frame.tabLadder.icon, paths) then
+      if frame.tabLadder.icon.SetTexCoord then
+        pcall(frame.tabLadder.icon.SetTexCoord, frame.tabLadder.icon, 0, 0.65625, 0, 0.65625)
+      end
+      if frame.tabLadder.icon.ClearAllPoints then
+        frame.tabLadder.icon:ClearAllPoints()
+      end
+      frame.tabLadder.icon:SetPoint("RIGHT", frame.tabLadder.label, "LEFT", -4, 0)
+      frame.tabLadder.icon:Show()
+    end
   end
   PaintTab(frame.tabLadder, currentTab == "ladder")
   PaintTab(frame.tabRated, currentTab == "rated")
@@ -1605,7 +1744,11 @@ local function ClearRow(row, cols)
     row.prov:SetText("")
   end
   row.medal = false
+  row.medalRank = nil
   row.mine = false
+  if row.laurel then
+    row.laurel:Hide()
+  end
   row.hovered = false
   row.hoverTarget = 0
   row.hoverAlpha = 0
@@ -1811,10 +1954,25 @@ local function PlaceRank(row, rank, rating)
   if rank <= 3 then
     local c = RANK_COLORS[rank]
     ColorLabel(row.col1, c[1], c[2], c[3])
+    if row.laurel then
+      local metal = (rank == 1 and "Gold") or (rank == 2 and "Silver") or "Bronze"
+      if LoadDecorTexture(row.laurel, MediaPath("Laurel-" .. metal)) then
+        row.laurel:Show()
+      end
+    end
   else
     ColorLabel(row.col1, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+    if row.laurel then
+      row.laurel:Hide()
+    end
   end
   local band = ApplyEmblem(row, rating, rank)
+  if rank <= 3 and row.emblem then
+    local metal = (rank == 1 and "Gold") or (rank == 2 and "Silver") or "Bronze"
+    if LoadDecorTexture(row.emblem, MediaPath("Crown-" .. metal)) then
+      row.emblem:Show()
+    end
+  end
   return band
 end
 
@@ -1851,6 +2009,7 @@ local function FillLadderRows(rows, list, offset, visible)
       row.selected = false
       local rank = data.rank or (offset + i)
       row.medal = rank <= 3
+      row.medalRank = row.medal and rank or nil
       local me = ns.FullUnitName and ns.FullUnitName("player")
       row.mine = me and data.name == me
       if row.accentBar and row.medal then
@@ -2713,6 +2872,13 @@ end
 local function MakeLadderRow(parent)
   local row = MakeRow(parent, CONTENT_W, ROW_H)
   AttachEmblem(row, COL_EMBLEM_X)
+  if row.CreateTexture then
+    row.laurel = row:CreateTexture(nil, "ARTWORK")
+    row.laurel:SetWidth(22)
+    row.laurel:SetHeight(22)
+    row.laurel:SetPoint("LEFT", row, "LEFT", COL_RANK_X - 2, 0)
+    row.laurel:Hide()
+  end
   row.col1 = MakeLabel(row, Font("cell"), 12)
   row.col1:SetPoint("LEFT", row, "LEFT", COL_RANK_X, 0)
   if row.col1.SetWidth then
@@ -2884,7 +3050,16 @@ local function MakeBracketControl(parent)
   button:SetWidth(108)
   button:SetHeight(18)
   button.label = MakeLabel(button, Font("small"), 12)
-  button.label:SetPoint("RIGHT", button, "RIGHT", 0, 0)
+  button.label:SetPoint("RIGHT", button, "RIGHT", -14, 0)
+  if button.CreateTexture then
+    button.chevron = button:CreateTexture(nil, "OVERLAY")
+    button.chevron:SetWidth(12)
+    button.chevron:SetHeight(12)
+    button.chevron:SetPoint("RIGHT", button, "RIGHT", 0, 0)
+    if not LoadDecorTexture(button.chevron, MediaPath("Chevron")) then
+      SetSolid(button.chevron, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    end
+  end
   Justify(button.label, "RIGHT")
   ColorLabel(button.label, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
   if button.CreateTexture then
@@ -2896,11 +3071,11 @@ local function MakeBracketControl(parent)
     button.underline:Hide()
   end
   function button:SetText(value)
-    self.label:SetText(tostring(value or "") .. " v")
+    self.label:SetText(tostring(value or ""))
   end
   function button:GetText()
     local text = self.label:GetText() or ""
-    return string.gsub(text, " v$", "")
+    return string.gsub(text or "", " v$", "")
   end
   button:SetScript("OnEnter", function(self)
     if self.underline then
@@ -3064,10 +3239,16 @@ function ns.InitUI()
   frame.title = frame.header.title
   frame.banner = frame.header
 
-  frame.brandTitle = MakeLabel(frame, Font("title"), 18)
-  frame.brandTitle:SetPoint("CENTER", frame, "TOP", 0, -18)
+  frame.brandTitle = MakeLabel(frame, Font("title"), 22)
+  frame.brandTitle:SetPoint("CENTER", frame, "TOP", 0, -108)
   frame.brandTitle:SetText("DuelBook")
-  ColorLabel(frame.brandTitle, L.C_ACCENT[1], L.C_ACCENT[2], L.C_ACCENT[3])
+  if frame.brandTitle.SetFont then
+    local ok = pcall(frame.brandTitle.SetFont, frame.brandTitle, "Fonts\\MORPHEUS.TTF", 22, "")
+    if not ok then
+      pcall(frame.brandTitle.SetFont, frame.brandTitle, "Fonts\\FRIZQT__.TTF", 22, "")
+    end
+  end
+  ColorLabel(frame.brandTitle, 0.86, 0.70, 0.32)
   if frame.brandTitle.SetWidth then
     frame.brandTitle:SetWidth(180)
   end
@@ -3085,7 +3266,7 @@ function ns.InitUI()
     "Interface\\GossipFrame\\BinderGossipIcon",
   }, "Options")
   -- Buttons sit inside the header band, clear of the right pauldron.
-  frame.settingsButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -64, -9)
+  frame.settingsButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -64, -148)
   frame.settingsButton:SetScript("OnClick", function()
     if ns.ToggleOptions then
       ns.ToggleOptions()
@@ -3106,7 +3287,7 @@ function ns.InitUI()
   if frame.closeButton.icon then
     frame.closeButton.icon:Hide()
   end
-  frame.closeButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -36, -9)
+  frame.closeButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -36, -148)
   frame.closeButton:SetScript("OnClick", function()
     frame:Hide()
   end)
@@ -3120,7 +3301,7 @@ function ns.InitUI()
   end
 
   local contentTop = -(L.HEADER_BAND + 4 + L.ZONE_H + 8 + L.TITLE_H + 4 + L.SUB_H + 8)
-  local bottomStack = L.NAV_H + 8 + L.INFO_H + 8
+  local bottomStack = L.NAV_H + 36 + L.INFO_H + 8
 
   frame.ladderPanel = CreateFrame("Frame", nil, frame)
   frame.ladderPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X, contentTop)
@@ -3139,6 +3320,18 @@ function ns.InitUI()
     { text = "Rating", x = L.COL_RATING_X, w = COL_RATING_W, align = "RIGHT" },
   })
   frame.ladderHeader:SetPoint("TOPLEFT", frame.ladderPanel, "TOPLEFT", 0, 0)
+  if frame.ladderHeader.CreateTexture then
+    local marks = { L.COL_W_X - 4, L.COL_L_X - 4, L.COL_RATING_X - 4 }
+    frame.ladderHeader.dividers = {}
+    for i = 1, #marks do
+      local line = frame.ladderHeader:CreateTexture(nil, "ARTWORK")
+      line:SetWidth(1)
+      line:SetPoint("TOPLEFT", frame.ladderHeader, "TOPLEFT", marks[i], 0)
+      line:SetPoint("BOTTOMLEFT", frame.ladderHeader, "BOTTOMLEFT", marks[i], 0)
+      SetSolid(line, C_LINE[1], C_LINE[2], C_LINE[3], 0.7)
+      frame.ladderHeader.dividers[i] = line
+    end
+  end
 
   frame.ladderRows = {}
   for i = 1, L.LADDER_MAX_ROWS do
@@ -3558,8 +3751,8 @@ function ns.InitUI()
   end
 
   frame.navBar = MakePanel(frame, L.C_NAV[1], L.C_NAV[2], L.C_NAV[3], 1)
-  frame.navBar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
-  frame.navBar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+  frame.navBar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 18, 34)
+  frame.navBar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -18, 34)
   frame.navBar:SetHeight(L.NAV_H)
   frame.navBar._layoutH = L.NAV_H
   if frame.navBar.CreateTexture then

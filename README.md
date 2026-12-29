@@ -3,18 +3,18 @@
 Level-bracket public duel tracker for World of Warcraft: Forever.
 
 <p>
-  <img src="docs/images/ui-0.7.5-horde.png" alt="DuelBook 0.7.5 Horde Public Ladder" width="48%">
-  <img src="docs/images/ui-0.7.5-alliance.png" alt="DuelBook 0.7.5 Alliance Public Ladder" width="48%">
+  <img src="docs/images/ui-0.7.6-horde.png" alt="DuelBook 0.7.6 Horde Public Ladder" width="48%">
+  <img src="docs/images/ui-0.7.6-alliance.png" alt="DuelBook 0.7.6 Alliance Public Ladder" width="48%">
 </p>
 
-![DuelBook 0.7.5 duel result toasts](docs/images/ui-0.7.5-toasts.png)
+![DuelBook 0.7.6 duel result toasts](docs/images/ui-0.7.6-toasts.png)
 
 ![Interface 16001](https://img.shields.io/badge/Interface-16001-blue)
 ![Lua 5.1](https://img.shields.io/badge/Lua-5.1-blue)
 
 DuelBook records nearby same-bracket duels and keeps an all-time public Elo ladder for each level bracket. Ranked Weekly and Leagues are coming soon. Data stays on the player's computer and is shared peer-to-peer with other DuelBook users.
 
-Current version: **0.7.5**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
+Current version: **0.7.6**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ## Features
 
@@ -23,7 +23,7 @@ Current version: **0.7.5**. See [CHANGELOG.md](CHANGELOG.md) for the full histor
 - Public Elo ladders per bracket. Ladder and Recent open on the player's own bracket.
 - Elo starts at 1500. K is 40 for the first 19 counted games, then 24, or 16 from 2200. Provisional ratings show a muted `?`.
 - Only the first 3 counted public duels per pair per server day change ratings.
-- Ranked and Leagues tabs stay locked, with a lock glyph and a coming-soon tooltip.
+- Ranked and Leagues tabs stay locked, with a padlock and the tooltip `Season 1 coming soon`.
 - Peer-to-peer sharing over addon messages, with a hidden custom channel as fallback. Incoming share messages are rate-limited and checked before a row is saved.
 - Version check: a newer DuelBook on another client notifies once per session.
 - Live main window with Ladder, Ranked, Leagues, Recent, and Notifications tabs.
@@ -35,7 +35,8 @@ Current version: **0.7.5**. See [CHANGELOG.md](CHANGELOG.md) for the full histor
 - `Count only witnessed duels` is off during the test season and turns on at the official release.
 - Save-safety notice if the previous session did not log out cleanly. Saved duels are capped at 3000; older rows fold into the rating base.
 - In-game bug capture, a red dot on the options cog, and a copy-to-issue export.
-- Horde and Alliance faction themes with matching pauldron art. Neutral uses gold/bronze and no pauldrons.
+- Ornate Horde and Alliance faction frames: banner, side edges, bottom bar, and corner pieces. Neutral theme and the shoulder toggle hide the ornate pieces.
+- Top three ladder rows use gold, silver, and bronze tint, a laurel, and a crown.
 - Round minimap button: left-click toggles the window, right-click opens Options.
 - Key binding to toggle the window.
 - Test season: ratings shown now reset at the full release.
@@ -49,8 +50,8 @@ Current version: **0.7.5**. See [CHANGELOG.md](CHANGELOG.md) for the full histor
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/DuelBook.toc
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/Minimap.lua
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/Toast.lua
-World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Horde-Pauldron-Left.tga
-World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Alliance-Pauldron-Left.tga
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Horde-Banner.tga
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Alliance-Banner.tga
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Victory.ogg
 ```
 
@@ -123,14 +124,14 @@ Load order is set in `DuelBook/DuelBook.toc`. `Bindings.xml` is loaded by the cl
 | `Comm.lua` | Peer-to-peer sharing of levels, duels, and version checks |
 | `Rated.lua` | Ranked Weekly helpers. The Ranked tab stays locked |
 | `Match.lua` | Ranked pairing helpers. Open-queue matchmaking is currently off |
-| `UI.lua` | Main window, bracket filters, Notifications tab, faction theme, and live refresh |
+| `UI.lua` | Main window, ornate faction frame, bracket filters, Notifications tab, and live refresh |
 | `Toast.lua` | Win and loss toasts, banner sounds, and sound fallback |
 | `Minimap.lua` | Round minimap button, drag, tooltip, and unread badge |
 | `Options.lua` | Options window, report dialog, copy box, and sound pickers |
 | `SelfTest.lua` | `/duelbook selftest` in-game checks |
 | `CommTest.lua` | `/duelbook commtest` transport check |
 | `Bindings.xml` | Key binding that toggles the window |
-| `Media/*.tga` | Horde and Alliance pauldron art, plus chamfered corner pieces |
+| `Media/*.tga` | Ornate Horde and Alliance frame pieces, crowns, laurels, lock, and chevron |
 | `Media/*.ogg` | Victory and Defeat clips, including the recorded Announcer voice lines |
 
 Data flow:
@@ -184,7 +185,7 @@ Feature ideas can go in a [feature request](https://github.com/McwigglesGIT/Duel
 - **Leagues:** coming soon. Private, user-created brackets that never change ratings.
 - Full release: turn the test season off. Test-season ratings reset; the release ladder starts empty.
 
-Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/), including the 0.7.5 notes in `STEP11.md` and the release checklist. Earlier mocks stay in [`docs/images/`](docs/images/).
+Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/), including the 0.7.6 notes in `STEP12.md` and the release checklist. Earlier mocks stay in [`docs/images/`](docs/images/).
 
 ## Status
 

@@ -10,6 +10,7 @@
 -- Step 8: options window, bug capture, and 0.7.0.
 -- Step 9: 0.7.1 layout cleanup, notifications, and the closed rated queue.
 -- Step 10: 0.7.2 public level brackets, faction themes, and Elo tuning. Rated stays level 60.
+-- 0.7.6: ornate faction frame, serif title, and the same test-season rules.
 -- 0.7.5: selftest, save safety, storage caps, witnessed-duel setting, and a cleaner window.
 -- 0.7.4 hotfix: minimap button drag stops when the mouse is released, plus /duelbook minimap reset.
 -- 0.7.3: SetFont passes the flags string this client requires.
@@ -22,8 +23,8 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.7.5"
-ns.VERSION = "0.7.5"
+ns.ADDON_VERSION = "0.7.6"
+ns.VERSION = "0.7.6"
 ns.SCHEMA_VERSION = 9
 ns.NOTIFICATION_MAX = 100
 ns.EVENT_LOG_MAX = 200

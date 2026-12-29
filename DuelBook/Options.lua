@@ -277,11 +277,51 @@ local function MakeEdit(parent, w, h)
   return edit
 end
 
+local function PaintOptionsChrome(frame)
+  if not frame then
+    return
+  end
+  local theme = ns.ResolveFactionTheme and ns.ResolveFactionTheme() or "neutral"
+  local r, g, b = C_PANEL[1], C_PANEL[2], C_PANEL[3]
+  if theme == "alliance" then
+    r, g, b = 0.035, 0.055, 0.110
+  elseif theme == "horde" then
+    r, g, b = 0.110, 0.028, 0.024
+  end
+  SetSolid(frame.fallbackBg, r, g, b, 0.98)
+  if frame.CreateTexture and not frame.ornateEdge then
+    frame.ornateEdge = frame:CreateTexture(nil, "OVERLAY")
+    frame.ornateEdge:SetWidth(12)
+    frame.ornateEdge:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
+    frame.ornateEdge:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 2, 2)
+    frame.ornateBottom = frame:CreateTexture(nil, "OVERLAY")
+    frame.ornateBottom:SetHeight(28)
+    frame.ornateBottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 4, -8)
+    frame.ornateBottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -4, -8)
+  end
+  if frame.ornateEdge and theme ~= "neutral" then
+    local faction = theme == "alliance" and "Alliance" or "Horde"
+    if frame.ornateEdge.SetTexture then
+      pcall(frame.ornateEdge.SetTexture, frame.ornateEdge, "Interface\\AddOns\\DuelBook\\Media\\" .. faction .. "-Edge-Left")
+      pcall(frame.ornateBottom.SetTexture, frame.ornateBottom, "Interface\\AddOns\\DuelBook\\Media\\" .. faction .. "-Bottom")
+    end
+    frame.ornateEdge:Show()
+    frame.ornateBottom:Show()
+  elseif frame.ornateEdge then
+    frame.ornateEdge:Hide()
+    frame.ornateBottom:Hide()
+  end
+  if frame.title and frame.title.SetFont then
+    pcall(frame.title.SetFont, frame.title, "Fonts\\MORPHEUS.TTF", 18, "")
+  end
+end
+
 function ns.RefreshOptions()
   local frame = ns.optionsFrame
   if not frame then
     return
   end
+  PaintOptionsChrome(frame)
   local s = Setting()
   if frame.scaleValue then
     frame.scaleValue:SetText(string.format("%.2f", s.windowScale or 1))

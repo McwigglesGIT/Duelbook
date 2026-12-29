@@ -312,11 +312,28 @@ end
 
 local function PaintToast(frame)
   local r, g, b = Accent()
+  local theme = ns.ResolveFactionTheme and ns.ResolveFactionTheme() or "neutral"
   if frame.fill then
-    SetSolid(frame.fill, 0.078, 0.067, 0.055, 0.96)
+    if theme == "alliance" then
+      SetSolid(frame.fill, 0.035, 0.055, 0.110, 0.96)
+    elseif theme == "horde" then
+      SetSolid(frame.fill, 0.110, 0.028, 0.024, 0.96)
+    else
+      SetSolid(frame.fill, 0.078, 0.067, 0.055, 0.96)
+    end
   end
   if frame.edge then
-    SetSolid(frame.edge, r, g, b, 0.85)
+    SetSolid(frame.edge, 0.72, 0.56, 0.22, 0.95)
+  end
+  if frame.ornateEdge and theme ~= "neutral" then
+    local faction = theme == "alliance" and "Alliance" or "Horde"
+    local path = "Interface\\AddOns\\DuelBook\\Media\\" .. faction .. "-Edge-Left"
+    if frame.ornateEdge.SetTexture then
+      pcall(frame.ornateEdge.SetTexture, frame.ornateEdge, path)
+    end
+    frame.ornateEdge:Show()
+  elseif frame.ornateEdge then
+    frame.ornateEdge:Hide()
   end
   if frame.bar then
     SetSolid(frame.bar, r, g, b, 0.95)
@@ -355,6 +372,11 @@ local function BuildToast()
     frame.edge = frame:CreateTexture(nil, "BORDER")
     frame.edge:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
     frame.edge:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    frame.ornateEdge = frame:CreateTexture(nil, "OVERLAY")
+    frame.ornateEdge:SetWidth(10)
+    frame.ornateEdge:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
+    frame.ornateEdge:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 2, 2)
+    frame.ornateEdge:Hide()
     frame.bar = frame:CreateTexture(nil, "ARTWORK")
     frame.bar:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -6)
     frame.bar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 6, 6)
@@ -384,7 +406,10 @@ local function BuildToast()
 
   frame.title = frame:CreateFontString(nil, "OVERLAY")
   if frame.title.SetFont then
-    frame.title:SetFont("Fonts\\FRIZQT__.TTF", 16, "")
+    local ok = pcall(frame.title.SetFont, frame.title, "Fonts\\MORPHEUS.TTF", 16, "")
+    if not ok then
+      frame.title:SetFont("Fonts\\FRIZQT__.TTF", 16, "")
+    end
   end
   frame.title:SetPoint("TOP", frame.mark, "BOTTOM", 0, -4)
   if frame.title.SetJustifyH then
