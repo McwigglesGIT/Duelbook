@@ -168,15 +168,15 @@ DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.1", ns.VERSION == "0.7.1" and ns.ADDON_VERSION == "0.7.1")
-check("schema is 7", DuelBookDB.schemaVersion == 7)
+check("version is 0.7.2", ns.VERSION == "0.7.2" and ns.ADDON_VERSION == "0.7.2")
+check("schema is 9", DuelBookDB.schemaVersion == 9)
 check("test season stays on", ns.TEST_SEASON == true)
 
-local name, badge = ns.GetRankBand(1000)
+local name, badge = ns.GetRankBand(1500)
 check("starting rating is the Duelist band", name == "Duelist" and badge == 3, tostring(name) .. " " .. tostring(badge))
-name, badge = ns.GetRankBand(940)
+name, badge = ns.GetRankBand(1440)
 check("low rating is the Squire band", name == "Squire" and badge == 1)
-name, badge = ns.GetRankBand(1600)
+name, badge = ns.GetRankBand(2200)
 check("high rating is the Sovereign band", name == "Sovereign" and badge == 14)
 
 ns.InitUI()

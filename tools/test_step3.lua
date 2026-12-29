@@ -134,9 +134,9 @@ check("window created hidden", ns.mainFrame and ns.mainFrame:IsShown() == false)
 check("Escape list contains the window", UISpecialFrames[1] == "DuelBookMainFrame" or UISpecialFrames[#UISpecialFrames] == "DuelBookMainFrame")
 
 -- Elo example the owner can verify by hand.
-local win, loss = ns.CalculateElo(1000, 1000)
-check("1000 vs 1000 winner becomes 1016", win == 1016, tostring(win))
-check("1000 vs 1000 loser becomes 984", loss == 984, tostring(loss))
+local win, loss = ns.CalculateElo(1500, 1500)
+check("1500 vs 1500 winner becomes 1520", win == 1520, tostring(win))
+check("1500 vs 1500 loser becomes 1480", loss == 1480, tostring(loss))
 
 -- Fake testduel must not change any ratings.
 ns.InsertTestDuel("")
@@ -148,16 +148,16 @@ check("fake testduel does not touch real ratings", next(DuelBookDB.ratings) == n
 -- Real captured duel updates test ratings only.
 ns.ConsiderDuel("Asha Brightvale", "Borin Stonehelm", "knockout", 60, 60, "test", "test", false)
 check("real duel stamped as test season", DuelBookDB.duels[2].test == true and DuelBookDB.duels[2].isTest == false)
-check("winner test rating 1016", DuelBookDB.testRatings["Asha Brightvale"].rating == 1016)
-check("loser test rating 984", DuelBookDB.testRatings["Borin Stonehelm"].rating == 984)
-check("winner publicElo 1016", DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo == 1016)
-check("loser publicElo 984", DuelBookDB.publicElo.alpha["Borin Stonehelm"].publicElo == 984)
-check("rating delta stored on the duel", DuelBookDB.duels[2].winnerDelta == 16 and DuelBookDB.duels[2].loserDelta == -16)
+check("winner test rating 1520", DuelBookDB.testRatings["Asha Brightvale"].rating == 1520)
+check("loser test rating 1480", DuelBookDB.testRatings["Borin Stonehelm"].rating == 1480)
+check("winner publicElo 1520", DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo == 1520)
+check("loser publicElo 1480", DuelBookDB.publicElo.alpha["60"]["Borin Stonehelm"].publicElo == 1480)
+check("rating delta stored on the duel", DuelBookDB.duels[2].winnerDelta == 20 and DuelBookDB.duels[2].loserDelta == -20)
 check("winner has 1 win", DuelBookDB.testRatings["Asha Brightvale"].wins == 1)
 check("loser has 1 loss", DuelBookDB.testRatings["Borin Stonehelm"].losses == 1)
 check("real ratings still empty", next(DuelBookDB.ratings) == nil)
 
--- Second real duel: 1016 vs a new 1000 player.
+-- Second real duel: 1520 vs a new 1500 player.
 ns.ConsiderDuel("Asha Brightvale", "Cora Windlane", "fled", 60, 60, "test", "test", false)
 local board = ns.GetLeaderboard()
 check("leaderboard sorted by rating desc", board[1].name == "Asha Brightvale" and board[1].rating > board[2].rating)
@@ -192,6 +192,7 @@ end
 ns.ToggleMainWindow()
 check("show opens the window", ns.mainFrame:IsShown() == true)
 ns.mainFrame.tabRated.scripts.OnClick()
+check("locked ranked tab stays closed", ns.GetCurrentTab() == "ladder")
 check("rated tab shows the sign-up button", ns.mainFrame.signupButton ~= nil)
 ns.mainFrame.tabLadder.scripts.OnClick()
 check("public ladder tab returns", ns.mainFrame.ladderTitle.shown == true)

@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: DuelBook
-## Notes: Level 60 duel tracker.
+## Notes: Level-bracket public duel tracker. Ranked Weekly and Leagues coming soon.
 ## Author: DuelBook
-## Version: 0.7.1
+## Version: 0.7.2
 ## SavedVariables: DuelBookDB
 
 Core.lua

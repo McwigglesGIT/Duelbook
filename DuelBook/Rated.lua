@@ -8,8 +8,7 @@
 
 local addonName, ns = ...
 
-ns.RATED_START = 1000
-ns.RATED_K = 32
+ns.RATED_START = 1500
 ns.RATED_STALE_SECONDS = 30 * 60
 ns.RATED_REANNOUNCE_SECONDS = 10 * 60
 ns.RATED_CHALLENGE_SECONDS = 2 * 60
@@ -965,7 +964,9 @@ function ns.RebuildRatedRatings(quiet)
       local loserRow = ns.EnsureRatedPlayer(duel.loser, ratings)
       local oldWinner = winnerRow.ratedElo
       local oldLoser = loserRow.ratedElo
-      local newWinner, newLoser = ns.CalculateElo(oldWinner, oldLoser)
+      local winnerGames = (winnerRow.wins or 0) + (winnerRow.losses or 0)
+      local loserGames = (loserRow.wins or 0) + (loserRow.losses or 0)
+      local newWinner, newLoser = ns.CalculateElo(oldWinner, oldLoser, winnerGames, loserGames)
       winnerRow.ratedElo = newWinner
       winnerRow.rating = newWinner
       loserRow.ratedElo = newLoser
@@ -1240,6 +1241,8 @@ function ns.GetRatedLadder()
         rating = row.ratedElo or row.rating or ns.RATED_START,
         wins = row.wins or 0,
         losses = row.losses or 0,
+        games = (row.wins or 0) + (row.losses or 0),
+        provisional = ns.IsProvisional and ns.IsProvisional((row.wins or 0) + (row.losses or 0)) or false,
         classFile = ns.GetClass and ns.GetClass(name) or nil,
       }
     end

@@ -9,6 +9,7 @@
 -- Step 7b: 0.6.1 visual redesign of the main window.
 -- Step 8: options window, bug capture, and 0.7.0.
 -- Step 9: 0.7.1 layout cleanup, notifications, and the closed rated queue.
+-- Step 10: 0.7.2 public level brackets, faction themes, and Elo tuning. Rated stays level 60.
 --
 -- This file does not move gold or open a trade window.
 
@@ -18,12 +19,17 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.7.1"
-ns.VERSION = "0.7.1"
-ns.SCHEMA_VERSION = 7
+ns.ADDON_VERSION = "0.7.2"
+ns.VERSION = "0.7.2"
+ns.SCHEMA_VERSION = 9
 ns.NOTIFICATION_MAX = 100
 ns.EVENT_LOG_MAX = 200
 ns.REQUIRED_LEVEL = 60
+ns.MIN_BRACKET_LEVEL = 10
+ns.BRACKET_KEYS = { 10, 20, 30, 40, 50, 60 }
+-- Ranked Weekly and Leagues stay visible but locked until the owner opens them.
+ns.FEATURE_RANKED = false
+ns.FEATURE_LEAGUES = false
 
 -- Test season is on until the full release.
 -- Flip this to false for the full release. While it is true, every saved duel
@@ -36,12 +42,155 @@ ns.TEST_SEASON_TAG = "alpha"
 -- Rated Championship tools come in a later step. The rated ladder still shows.
 ns.RATED_OPEN_QUEUE = false
 
+-- Bracket for a level seen at duel time. Below 10 is never counted.
+-- 10-19, 20-29, 30-39, 40-49, 50-59, and 60 are separate brackets.
+function ns.BracketForLevel(level)
+  level = tonumber(level)
+  if not level or level < (ns.MIN_BRACKET_LEVEL or 10) then
+    return nil
+  end
+  if level >= 60 then
+    return 60
+  end
+  return math.floor(level / 10) * 10
+end
+
+function ns.BracketKey(bracket)
+  bracket = tonumber(bracket)
+  if not bracket then
+    return nil
+  end
+  return tostring(bracket)
+end
+
+function ns.BracketLabel(bracket)
+  if bracket == "all" or bracket == nil then
+    return "All"
+  end
+  bracket = tonumber(bracket)
+  if bracket == 60 then
+    return "Level 60"
+  end
+  if not bracket then
+    return "Level 60"
+  end
+  return tostring(bracket) .. "-" .. tostring(bracket + 9)
+end
+
+-- The player's own public bracket. Under level 10 still opens the 10-19 ladder.
+function ns.PlayerBracket()
+  local level = nil
+  if ns.ReadUnitLevel then
+    level = ns.ReadUnitLevel("player")
+  elseif type(UnitLevel) == "function" then
+    local ok, value = pcall(UnitLevel, "player")
+    if ok then
+      level = tonumber(value)
+    end
+  end
+  local bracket = ns.BracketForLevel(level)
+  if not bracket then
+    return 10
+  end
+  return bracket
+end
+
+-- Dropdown text. The player's own bracket is marked, for example "Level 20-29 (you)".
+function ns.BracketMenuLabel(bracket)
+  if bracket == "all" or bracket == nil then
+    return "All"
+  end
+  bracket = tonumber(bracket)
+  local label = ns.BracketLabel(bracket)
+  if bracket and bracket ~= 60 then
+    label = "Level " .. label
+  end
+  if bracket and bracket == ns.PlayerBracket() then
+    label = label .. " (you)"
+  end
+  return label
+end
+
+function ns.ResetBracketFiltersToPlayer()
+  if not ns.db then
+    ns.InitDB()
+  end
+  local bracket = ns.PlayerBracket()
+  ns.db.settings.ladderBracket = bracket
+  ns.db.settings.recentBracket = bracket
+  ns.lastPlayerBracket = bracket
+  return bracket
+end
+
+function ns.OnPlayerLevelUp()
+  local bracket = ns.PlayerBracket()
+  local previous = ns.lastPlayerBracket
+  if not previous then
+    ns.lastPlayerBracket = bracket
+    return false
+  end
+  if previous == bracket then
+    return false
+  end
+  ns.ResetBracketFiltersToPlayer()
+  local name = ns.BracketLabel(bracket)
+  ns.Notify("You've entered the " .. name .. " ladder.", "info")
+  if ns.RefreshUI then
+    ns.RefreshUI()
+  end
+  return true
+end
+
+-- Accept 20, 20-29, 60, or Level 60. Returns a bracket number or nil.
+function ns.ParseBracketArg(text)
+  text = string.lower(tostring(text or ""))
+  text = string.gsub(text, "^%s+", "")
+  text = string.gsub(text, "%s+$", "")
+  if text == "" or text == "all" then
+    return nil
+  end
+  if text == "level 60" or text == "60" then
+    return 60
+  end
+  local startLevel = string.match(text, "^(%d+)")
+  local level = tonumber(startLevel)
+  if not level then
+    return nil
+  end
+  return ns.BracketForLevel(level)
+end
+
+-- Both levels known, both at least 10, and both in the same bracket.
+function ns.SameBracket(winnerLevel, loserLevel)
+  local left = ns.BracketForLevel(winnerLevel)
+  local right = ns.BracketForLevel(loserLevel)
+  if not left or not right then
+    return nil, "below level 10"
+  end
+  if left ~= right then
+    return nil, "different brackets"
+  end
+  return left, "ok"
+end
+
 function ns.RatedOpenQueue()
   return ns.RATED_OPEN_QUEUE == true
 end
 
 function ns.RatedQueueClosedMessage()
   return "Rated sign-up is handled by moderators in championship events (coming soon)."
+end
+
+function ns.RankedComingSoonMessage()
+  return "Ranked Weekly is coming soon."
+end
+
+function ns.RankedEnabled()
+  return ns.FEATURE_RANKED == true
+end
+
+function ns.LeaguesEnabled()
+  return ns.FEATURE_LEAGUES == true
 end
 
 -- Printed in front of every chat line so you can see the addon is talking.
@@ -84,6 +233,9 @@ local DEFAULTS = {
     factionTheme = "auto",
     -- When false, addon notices stay on the Notifications tab.
     notifyInChat = false,
+    -- Ladder and Recent open on the player's own bracket.
+    ladderBracket = 60,
+    recentBracket = 60,
   },
   -- Newest notification is last. The tab shows them newest first.
   notifications = {},
@@ -99,7 +251,7 @@ local DEFAULTS = {
   eventLog = {},
   -- Class file names learned from units, /who, or a login announce.
   classCache = {},
-  -- Counted level-60 duels, oldest first.
+  -- Counted same-bracket duels, oldest first. Each row stores its bracket.
   duels = {},
   -- Persistence-test marker. Written only by /duelbook persisttest.
   persist = {
@@ -111,6 +263,7 @@ local DEFAULTS = {
   -- Public Elo, split by season so test-season numbers never mix with release numbers.
   -- publicElo.alpha   = test season (shown now)
   -- publicElo.release = full release (kept empty until TEST_SEASON is flipped off)
+  -- Public Elo is split by season, then by bracket key "10".."60".
   publicElo = {
     alpha = {},
     release = {},
@@ -441,7 +594,7 @@ function ns.InitDB()
   ns.MigrateDB()
 end
 
--- Copy one old ratings table into a publicElo season table.
+-- Copy one old ratings table into a publicElo bracket table.
 -- Existing publicElo rows are left alone.
 local function CopySeasonRatings(src, dest)
   if type(src) ~= "table" or type(dest) ~= "table" then
@@ -453,11 +606,58 @@ local function CopySeasonRatings(src, dest)
         name = name,
         wins = row.wins or 0,
         losses = row.losses or 0,
-        publicElo = row.publicElo or row.rating or 1000,
+        publicElo = row.publicElo or row.rating or 1500,
         lastDuelTime = row.lastDuelTime or 0,
       }
     end
   end
+end
+
+-- A player row has a rating. A bracket table holds those rows by name.
+local function IsPlayerRatingRow(value)
+  return type(value) == "table"
+    and (value.publicElo ~= nil or value.rating ~= nil or value.wins ~= nil)
+    and value["10"] == nil
+    and value["60"] == nil
+end
+
+local function SeasonLooksLegacy(season)
+  if type(season) ~= "table" then
+    return false
+  end
+  for _, value in pairs(season) do
+    if IsPlayerRatingRow(value) then
+      return true
+    end
+  end
+  return false
+end
+
+-- Old saves stored one ladder per season. Move those rows into bracket 60.
+function ns.EnsureSeasonBrackets(season)
+  if type(season) ~= "table" then
+    season = {}
+  end
+  if SeasonLooksLegacy(season) then
+    local old = season
+    season = { ["60"] = old }
+  end
+  local keys = ns.BRACKET_KEYS or { 10, 20, 30, 40, 50, 60 }
+  for i = 1, #keys do
+    local key = tostring(keys[i])
+    if type(season[key]) ~= "table" or IsPlayerRatingRow(season[key]) then
+      season[key] = {}
+    end
+  end
+  return season
+end
+
+local function ValidLadderBracket(value)
+  local bracket = tonumber(value)
+  if bracket == 10 or bracket == 20 or bracket == 30 or bracket == 40 or bracket == 50 or bracket == 60 then
+    return bracket
+  end
+  return 60
 end
 
 -- Bring step 2/3 saved data up to schema 2 without deleting old keys.
@@ -468,12 +668,8 @@ function ns.MigrateDB()
   if type(ns.db.publicElo) ~= "table" then
     ns.db.publicElo = { alpha = {}, release = {} }
   end
-  if type(ns.db.publicElo.alpha) ~= "table" then
-    ns.db.publicElo.alpha = {}
-  end
-  if type(ns.db.publicElo.release) ~= "table" then
-    ns.db.publicElo.release = {}
-  end
+  ns.db.publicElo.alpha = ns.EnsureSeasonBrackets(ns.db.publicElo.alpha)
+  ns.db.publicElo.release = ns.EnsureSeasonBrackets(ns.db.publicElo.release)
   if type(ns.db.ratedElo) ~= "table" then
     ns.db.ratedElo = { alpha = {}, release = {} }
   end
@@ -485,8 +681,21 @@ function ns.MigrateDB()
   end
 
   -- Step 3 stored test-season rows in testRatings and left ratings empty.
-  CopySeasonRatings(ns.db.testRatings, ns.db.publicElo.alpha)
-  CopySeasonRatings(ns.db.ratings, ns.db.publicElo.release)
+  -- Those rows belong on the level 60 ladder.
+  CopySeasonRatings(ns.db.testRatings, ns.db.publicElo.alpha["60"])
+  CopySeasonRatings(ns.db.ratings, ns.db.publicElo.release["60"])
+  ns.db.testRatings = ns.db.publicElo.alpha["60"]
+  ns.db.ratings = ns.db.publicElo.release["60"]
+
+  -- Old counted duels were all level 60. Stamp that bracket onto them.
+  if type(ns.db.duels) == "table" then
+    for i = 1, #ns.db.duels do
+      local duel = ns.db.duels[i]
+      if type(duel) == "table" and duel.bracket == nil then
+        duel.bracket = 60
+      end
+    end
+  end
 
   if type(ns.db.classCache) ~= "table" then
     ns.db.classCache = {}
@@ -563,6 +772,15 @@ function ns.MigrateDB()
   if ns.db.settings.notifyInChat == nil then
     ns.db.settings.notifyInChat = false
   end
+  ns.db.settings.ladderBracket = ValidLadderBracket(ns.db.settings.ladderBracket)
+  if ns.db.settings.recentBracket ~= "all" then
+    local recent = tonumber(ns.db.settings.recentBracket)
+    if recent == 10 or recent == 20 or recent == 30 or recent == 40 or recent == 50 or recent == 60 then
+      ns.db.settings.recentBracket = recent
+    else
+      ns.db.settings.recentBracket = "all"
+    end
+  end
   if type(ns.db.notifications) ~= "table" then
     ns.db.notifications = {}
   end
@@ -587,6 +805,15 @@ function ns.MigrateDB()
   ns.db.bugs.schema = 1
 
   local version = ns.db.schemaVersion or 1
+  -- 0.7.2 Elo rules start at 1500. Rebuild test-season ratings from duel history.
+  if version < 9 then
+    if type(ns.db.ratingsMeta) ~= "table" then
+      ns.db.ratingsMeta = {}
+    end
+    ns.db.ratingsMeta.testBuiltFromHistory = false
+    ns.db.ratingsMeta.builtFromHistory = false
+    ns.db.ratingsMeta.ratedNeedsRebuild = true
+  end
   if version < ns.SCHEMA_VERSION then
     ns.db.schemaVersion = ns.SCHEMA_VERSION
   end
@@ -646,13 +873,15 @@ local function PrintHelp()
   ns.Print("  /duelbook persisttest  write a marker to test /reload and a full relog")
   ns.Print("  /duelbook testduel     save a fake 60/60 knockout, marked TEST")
   ns.Print("  /duelbook testduel fled")
+  ns.Print("  /duelbook testduel 25  fake duel in the 20-29 bracket, marked TEST")
   ns.Print("  /duelbook testduel under60   fake duel that must be ignored")
-  ns.Print("  /duelbook list         show recent saved duels")
+  ns.Print("  /duelbook list         show recent duels in your own bracket")
+  ns.Print("  /duelbook list 20      show recent duels in the 20-29 bracket")
   ns.Print("  /duelbook skips        show recently ignored duels")
   ns.Print("  /duelbook hear <line>  run one system-chat line through the capture code")
   ns.Print("  /duelbook cleartest    delete only the TEST duels")
   ns.Print("  /duelbook show         open or close the main window")
-  ns.Print("  /duelbook ratings      print the leaderboard in chat")
+  ns.Print("  /duelbook ratings      print the selected public ladder in chat")
   ns.Print("  /duelbook rebuildratings  rebuild ratings from saved real duels")
   ns.Print("  /duelbook resetratings confirm  clear the active ratings only")
   ns.Print("  /duelbook resettest confirm  wipe test-season duels and test ratings")
@@ -660,13 +889,13 @@ local function PrintHelp()
   ns.Print("  /duelbook pending      show duels waiting for a level")
   ns.Print("  /duelbook scale <0.7 to 1.3>  resize the window")
   ns.Print("  /duelbook share on|off turn sharing on or off")
-  ns.Print("  /duelbook rated        open the Rated tab")
-  ns.Print("  /duelbook signup       rated sign-up is handled by moderators")
-  ns.Print("  /duelbook withdraw     rated sign-up is handled by moderators")
-  ns.Print("  /duelbook resettime    rated sign-up is handled by moderators")
+  ns.Print("  /duelbook rated        Ranked Weekly is coming soon")
+  ns.Print("  /duelbook signup       Ranked Weekly is coming soon")
+  ns.Print("  /duelbook withdraw     Ranked Weekly is coming soon")
+  ns.Print("  /duelbook resettime    Ranked Weekly is coming soon")
   ns.Print("  /duelbook log [n]      show the event log")
   ns.Print("  /duelbook log clear    empty the event log")
-  ns.Print("  /duelbook match        rated sign-up is handled by moderators")
+  ns.Print("  /duelbook match        Ranked Weekly is coming soon")
   ns.Print("  /duelbook options      open the options window")
   ns.Print("  /duelbook config       same as options")
   ns.Print("  /duelbook bug [text]   report a bug")
@@ -857,6 +1086,13 @@ local function OnSlash(msg)
     return
   end
 
+  if command == "rated" or command == "signup" or command == "withdraw" or command == "resettime" or command == "match" then
+    if not ns.RankedEnabled() then
+      ns.Print(ns.RankedComingSoonMessage())
+      return
+    end
+  end
+
   if command == "rated" then
     if ns.ShowRatedTab then
       ns.ShowRatedTab()
@@ -1042,6 +1278,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.ReportPersistence()
     if ns.RememberVisibleUnits then
       ns.RememberVisibleUnits()
+    end
+    if ns.ResetBracketFiltersToPlayer then
+      ns.ResetBracketFiltersToPlayer()
     end
     if ns.OnShareLogin then
       ns.OnShareLogin()

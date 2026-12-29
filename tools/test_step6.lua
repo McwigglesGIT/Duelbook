@@ -174,24 +174,25 @@ loadAddonFile("DuelBook/CommTest.lua")
 
 DuelBookDB = nil
 ns.RATED_OPEN_QUEUE = true
+ns.FEATURE_RANKED = true
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.1", ns.VERSION == "0.7.1" and ns.ADDON_VERSION == "0.7.1")
-check("schema is 7", DuelBookDB.schemaVersion == 7)
+check("version is 0.7.2", ns.VERSION == "0.7.2" and ns.ADDON_VERSION == "0.7.2")
+check("schema is 9", DuelBookDB.schemaVersion == 9)
 check("event log table exists", type(DuelBookDB.eventLog) == "table")
 check("ratedElo.alpha exists", type(DuelBookDB.ratedElo.alpha) == "table")
 check("reset hour defaults to 18", DuelBookDB.settings.ratedResetHour == 18)
 
 -- Public duel must not touch rated Elo.
 ns.ConsiderDuel("Asha Brightvale", "Borin Stonehelm", "knockout", 60, 60, "test", "test", false)
-check("public duel updates public Elo", DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo == 1016)
+check("public duel updates public Elo", DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo == 1520)
 check("public duel leaves rated Elo empty", next(DuelBookDB.ratedElo.alpha) == nil)
 
 -- Fake testduel touches neither ladder.
-local publicBefore = DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo
+local publicBefore = DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo
 ns.InsertTestDuel("")
-check("fake testduel leaves public Elo", DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo == publicBefore)
+check("fake testduel leaves public Elo", DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo == publicBefore)
 check("fake testduel leaves rated Elo empty", next(DuelBookDB.ratedElo.alpha) == nil)
 
 -- Sign-up refuses a player who is not 60.
@@ -236,7 +237,7 @@ check("malformed signup ignored", badAccepted == false)
 ns.HandleRatedSignup({
   name = "Cora Windlane",
   level = 60,
-  rating = 1100,
+  rating = 1600,
   stamp = nowStamp,
   ratedVersion = 1,
 }, "Cora Windlane")
@@ -332,7 +333,7 @@ end
 check("incoming challenges are rate-limited", allowed <= 3, tostring(allowed))
 
 -- Rated result confirmation. Reports come from the two duelists.
-local publicAsha = DuelBookDB.publicElo.alpha["Asha Brightvale"] and DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo
+local publicAsha = DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"] and DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo
 ns.HandleRatedReport({
   id = "Mod Host~Asha Brightvale~knockout~1",
   winner = "Mod Host",
@@ -345,7 +346,7 @@ ns.HandleRatedReport({
 }, "Mod Host")
 local rated = DuelBookDB.ratedDuels[#DuelBookDB.ratedDuels]
 check("one rated report stays unconfirmed", rated.status == "unconfirmed", rated.status)
-check("one report does not change rated Elo", DuelBookDB.ratedElo.alpha["Mod Host"].ratedElo == 1000)
+check("one report does not change rated Elo", DuelBookDB.ratedElo.alpha["Mod Host"].ratedElo == 1500)
 
 ns.HandleRatedReport({
   id = rated.id,
@@ -358,9 +359,9 @@ ns.HandleRatedReport({
   loserLevel = 60,
 }, "Asha Brightvale")
 check("matching reports confirm", rated.status == "confirmed", rated.status)
-check("rated winner starts from 1000 to 1016", DuelBookDB.ratedElo.alpha["Mod Host"].ratedElo == 1016, tostring(DuelBookDB.ratedElo.alpha["Mod Host"] and DuelBookDB.ratedElo.alpha["Mod Host"].ratedElo))
-check("rated loser becomes 984", DuelBookDB.ratedElo.alpha["Asha Brightvale"].ratedElo == 984)
-local publicAfter = DuelBookDB.publicElo.alpha["Asha Brightvale"] and DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo
+check("rated winner starts from 1500 to 1520", DuelBookDB.ratedElo.alpha["Mod Host"].ratedElo == 1520, tostring(DuelBookDB.ratedElo.alpha["Mod Host"] and DuelBookDB.ratedElo.alpha["Mod Host"].ratedElo))
+check("rated loser becomes 1480", DuelBookDB.ratedElo.alpha["Asha Brightvale"].ratedElo == 1480)
+local publicAfter = DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"] and DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo
 check("rated confirm does not change public Elo", publicAfter == publicAsha, tostring(publicAsha) .. " vs " .. tostring(publicAfter))
 
 -- Third-party report never confirms.
@@ -489,11 +490,11 @@ check("event log command runs", true)
 SlashCmdList["DUELBOOK"]("debug")
 local sawVersion = false
 for i = 1, #printed do
-  if string.find(printed[i], "Version: 0.7.1", 1, true) then
+  if string.find(printed[i], "Version: 0.7.2", 1, true) then
     sawVersion = true
   end
 end
-check("debug prints version 0.7.1", sawVersion)
+check("debug prints version 0.7.2", sawVersion)
 
 -- resettest clears rated alpha too.
 SlashCmdList["DUELBOOK"]("resettest confirm")

@@ -180,7 +180,7 @@ loadAddonFile("DuelBook/CommTest.lua")
 DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 
-check("schema is 7", DuelBookDB.schemaVersion == 7)
+check("schema is 9", DuelBookDB.schemaVersion == 9)
 check("share starts on", DuelBookDB.settings.shareEnabled == true)
 check("confirmed-only switch defaults off", ns.PUBLIC_LADDER_CONFIRMED_ONLY == false)
 
@@ -227,18 +227,18 @@ ns.HandleSharePayload(duelMsg, "Asha Brightvale")
 check("reported duel stored", #DuelBookDB.duels == before + 1)
 local stored = DuelBookDB.duels[#DuelBookDB.duels]
 check("one-sided report is unconfirmed", stored.confirm == "unconfirmed", stored.confirm)
-check("unconfirmed report updates ladder", DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo == 1016)
+check("unconfirmed report updates ladder", DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo == 1520)
 
 -- Duplicate id ignored as a second count
 ns.HandleSharePayload(duelMsg, "Asha Brightvale")
 check("duplicate report does not add a row", #DuelBookDB.duels == before + 1)
-check("duplicate does not change rating again", DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo == 1016)
+check("duplicate does not change rating again", DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo == 1520)
 
 -- Other duelist confirms
 local confirmMsg = ns.EncodeDuel(stored, "Borin Stonehelm")
 ns.HandleSharePayload(confirmMsg, "Borin Stonehelm")
 check("both sides make the duel confirmed", stored.confirm == "confirmed", stored.confirm)
-check("confirm does not double count", DuelBookDB.publicElo.alpha["Asha Brightvale"].wins == 1)
+check("confirm does not double count", DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].wins == 1)
 
 -- Self messages ignored
 local selfMsg = ns.EncodeAnnounce("Mod Host", 60, "MAGE")
@@ -274,9 +274,9 @@ ns.HandleSharePayload(ns.EncodeDuel({
   loserLevel = 60,
   id = ns.MakeDuelId("Zed Late", "Amy Early", "fled", nowStamp - 100),
 }, "Zed Late"), "Zed Late")
-local eloAfterLate = DuelBookDB.publicElo.alpha["Zed Late"].publicElo
+local eloAfterLate = DuelBookDB.publicElo.alpha["60"]["Zed Late"].publicElo
 ns.RebuildRatings(true)
-check("rebuild after out-of-order report is stable", DuelBookDB.publicElo.alpha["Zed Late"].publicElo == eloAfterLate)
+check("rebuild after out-of-order report is stable", DuelBookDB.publicElo.alpha["60"]["Zed Late"].publicElo == eloAfterLate)
 
 -- Throttle: more than 4 sends in 10 seconds are queued
 addonSent = {}
@@ -303,6 +303,7 @@ check("bad scale rejected", DuelBookDB.settings.windowScale == 1.2)
 -- Rated tab still placeholder
 ns.ToggleMainWindow()
 ns.mainFrame.tabRated.scripts.OnClick()
+check("locked ranked tab stays closed", ns.GetCurrentTab() == "ladder")
 check("rated tab shows the sign-up button", ns.mainFrame.signupButton ~= nil)
 check("bottom ladder tab exists", ns.mainFrame.tabLadder ~= nil)
 check("backdrop path recorded", ns.backdropStatus and ns.backdropStatus.path == "manual textures")
@@ -319,7 +320,7 @@ check("debug prints the backdrop path", sawBackdrop)
 -- resettest clears shared test-season rows too
 SlashCmdList["DUELBOOK"]("resettest confirm")
 check("resettest clears shared duels", #DuelBookDB.duels == 0)
-check("resettest clears publicElo.alpha", next(DuelBookDB.publicElo.alpha) == nil)
+check("resettest clears publicElo.alpha", next(DuelBookDB.publicElo.alpha["60"]) == nil)
 
 print("")
 print(tostring(passed) .. " passed, " .. tostring(failed) .. " failed")

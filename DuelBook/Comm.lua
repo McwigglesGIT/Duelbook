@@ -251,6 +251,7 @@ function ns.EncodeDuel(duel, reporter)
     tostring(duel.winnerLevel or 60),
     tostring(duel.loserLevel or 60),
     tostring(ns.VERSION or ns.ADDON_VERSION or ""),
+    tostring(duel.bracket or (ns.DuelBracket and ns.DuelBracket(duel)) or 60),
   }, "|")
 end
 
@@ -309,6 +310,7 @@ function ns.DecodeShareMessage(text)
       winnerLevel = tonumber(parts[10]),
       loserLevel = tonumber(parts[11]),
       addonVersion = parts[12],
+      bracket = tonumber(parts[13]),
     }
   end
   if kind == "S" then
@@ -675,7 +677,17 @@ local function AcceptDuel(msg, sender)
   if msg.addonVersion and msg.addonVersion ~= "" then
     ns.NotePeerVersion(msg.addonVersion, sender)
   end
-  if msg.winnerLevel ~= ns.REQUIRED_LEVEL or msg.loserLevel ~= ns.REQUIRED_LEVEL then
+  local bracket
+  if msg.bracket then
+    local same = ns.SameBracket and ns.SameBracket(msg.winnerLevel, msg.loserLevel)
+    if not same or same ~= msg.bracket then
+      return false
+    end
+    bracket = same
+  elseif msg.winnerLevel == ns.REQUIRED_LEVEL and msg.loserLevel == ns.REQUIRED_LEVEL then
+    -- Older payloads have no bracket. Count them only when both levels are 60.
+    bracket = 60
+  else
     return false
   end
   if msg.outcome ~= "knockout" and msg.outcome ~= "fled" then
@@ -715,6 +727,7 @@ local function AcceptDuel(msg, sender)
     timeSource = "share",
     winnerLevel = msg.winnerLevel,
     loserLevel = msg.loserLevel,
+    bracket = bracket,
     isTest = false,
     test = ns.TEST_SEASON and true or false,
     season = ns.TEST_SEASON and (ns.TEST_SEASON_TAG or "alpha") or "release",

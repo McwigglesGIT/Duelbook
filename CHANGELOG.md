@@ -4,6 +4,23 @@ All notable changes to DuelBook are listed here. The format follows [Keep a Chan
 
 DuelBook is in an alpha test season. Ratings shown now reset at the full release.
 
+## [0.7.2] - 2026-12-29
+
+### Added
+
+- Public level brackets: 10-19, 20-29, 30-39, 40-49, 50-59, and 60. Both players must be in the same bracket. Levels below 10 never count.
+- Each bracket has its own all-time public ladder. Ladder and Recent open on the player's own bracket.
+- Horde and Alliance faction themes with matching pauldron art. Neutral uses gold/bronze and no pauldrons.
+- Ranked and Leagues tabs, visible but greyed with a Soon tag.
+
+### Changed
+
+- Public and rated Elo start at 1500. K is 40 for the first 19 counted games, then 24, or 16 from 2200. Provisional ratings show a muted `?`.
+- Only the first 3 counted public duels per pair per server day change ratings.
+- `/duelbook list` uses the player's own bracket. `/duelbook testduel 25` saves a TEST row in 20-29.
+- `/duelbook rated`, `signup`, `withdraw`, `resettime`, and `match` reply that Ranked Weekly is coming soon.
+- Schema version 9 rebuilds test-season ratings onto the 1500 scale. Test season stays on.
+
 ## [0.7.1] - 2026-12-29
 
 ### Added

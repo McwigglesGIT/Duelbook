@@ -163,11 +163,12 @@ loadAddonFile("DuelBook/CommTest.lua")
 
 DuelBookDB = nil
 ns.RATED_OPEN_QUEUE = true
+ns.FEATURE_RANKED = true
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.1", ns.VERSION == "0.7.1")
-check("schema is 7", DuelBookDB.schemaVersion == 7)
+check("version is 0.7.2", ns.VERSION == "0.7.2")
+check("schema is 9", DuelBookDB.schemaVersion == 9)
 check("round seconds constant is 300", ns.MATCH_ROUND_SECONDS == 300)
 check("round id aligns to the shared clock", ns.CurrentMatchRound(1700000100) == math.floor(1700000100 / 300))
 check("next round is 300 seconds later", ns.NextMatchRoundStart(1700000100) == 1700000400)
@@ -259,11 +260,11 @@ local function SignRemote(name, rating)
     ratedVersion = 1,
   }, name)
 end
-SignRemote("Asha Brightvale", 1200)
-SignRemote("Borin Stonehelm", 1180)
-SignRemote("Cora Windlane", 1020)
--- Mod Host is 1000. Closest neighbours after sort:
--- Asha 1200, Borin 1180, Cora 1020, Mod Host 1000.
+SignRemote("Asha Brightvale", 1700)
+SignRemote("Borin Stonehelm", 1680)
+SignRemote("Cora Windlane", 1520)
+-- Mod Host starts at 1500. Closest neighbours after sort:
+-- Asha 1700, Borin 1680, Cora 1520, Mod Host 1500.
 local liveRound = ns.CurrentMatchRound(nowStamp) + 1
 ns.TakeMatchSnapshot(liveRound, nowStamp)
 nowStamp = ns.MatchRoundStart(liveRound)

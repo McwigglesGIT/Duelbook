@@ -142,7 +142,7 @@ end
 local function CopyPlayer(row)
   return {
     name = row.name,
-    ratedRating = row.ratedRating or 1000,
+    ratedRating = row.ratedRating or (ns.RATED_START or 1500),
     signedAt = row.signedAt or 0,
     level = row.level or 60,
     classFile = row.classFile,
@@ -151,8 +151,8 @@ end
 
 local function SortPlayers(list)
   table.sort(list, function(a, b)
-    local ra = a.ratedRating or 1000
-    local rb = b.ratedRating or 1000
+    local ra = a.ratedRating or (ns.RATED_START or 1500)
+    local rb = b.ratedRating or (ns.RATED_START or 1500)
     if ra ~= rb then
       return ra > rb
     end
@@ -189,7 +189,7 @@ function ns.ComputeRatedPairs(players, roundId, now)
       while j <= #list do
         local b = list[j]
         if not used[b.name] then
-          local gap = math.abs((a.ratedRating or 1000) - (b.ratedRating or 1000))
+          local gap = math.abs((a.ratedRating or (ns.RATED_START or 1500)) - (b.ratedRating or (ns.RATED_START or 1500)))
           local allowedA = ns.MatchAllowedGap(a.signedAt, roundId)
           local allowedB = ns.MatchAllowedGap(b.signedAt, roundId)
           -- Both players must accept the gap, so the tighter allowance wins.
@@ -361,7 +361,7 @@ local function ActivateMatch(match, reason)
     if opponent == me then
       opponent = match.b
     end
-    local rating = ns.GetRatedRating and ns.GetRatedRating(opponent) or 1000
+    local rating = ns.GetRatedRating and ns.GetRatedRating(opponent) or (ns.RATED_START or 1500)
     local signup = ns.GetRatedSignup and ns.GetRatedSignup(opponent)
     if signup and signup.ratedRating then
       rating = signup.ratedRating

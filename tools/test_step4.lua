@@ -208,10 +208,10 @@ DuelBookDB = {
 
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 
-check("schema bumped to 7", DuelBookDB.schemaVersion == 7)
+check("schema bumped to 9", DuelBookDB.schemaVersion == 9)
 check("old duel kept", DuelBookDB.duels[1].winner == "Asha Brightvale")
-check("testRatings migrated to publicElo.alpha", DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo == 1016)
-check("release publicElo stays empty", next(DuelBookDB.publicElo.release) == nil)
+check("testRatings migrated to publicElo.alpha", DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo == 1520)
+check("release publicElo stays empty", next(DuelBookDB.publicElo.release["60"]) == nil)
 check("ratedElo reserved empty", next(DuelBookDB.ratedElo.alpha) == nil)
 check("old testRatings table still present", DuelBookDB.testRatings["Asha Brightvale"] ~= nil)
 
@@ -251,7 +251,7 @@ ns.SaveLevel("Glen Harper", 60, "who")
 ns.ResolvePendingDuels()
 check("pending duel counted after both levels arrive", #DuelBookDB.duels == 2)
 check("pending list cleared", #DuelBookDB.pendingDuels == 0)
-check("winner publicElo moved", DuelBookDB.publicElo.alpha["Faye Miller"].publicElo == 1016)
+check("winner publicElo moved", DuelBookDB.publicElo.alpha["60"]["Faye Miller"].publicElo == 1520)
 
 -- Known under-60 is ignored at once.
 ns.OnSystemChat("Mod Host has defeated Lowbie Friend in a duel")
@@ -261,7 +261,7 @@ units.target = { name = "Lowbie Friend", level = 42 }
 DuelBookDB.pendingDuels = {}
 ns.OnSystemChat("Mod Host has defeated Lowbie Friend in a duel")
 local lastIgnore = DuelBookDB.ignoredDuels[#DuelBookDB.ignoredDuels]
-check("not level 60 reason saved", lastIgnore and lastIgnore.reason == "not level 60", lastIgnore and lastIgnore.reason)
+check("different brackets reason saved", lastIgnore and lastIgnore.reason == "different brackets", lastIgnore and lastIgnore.reason)
 
 -- Timeout with nobody seen becomes out of range.
 DuelBookDB.pendingDuels = {}
@@ -280,15 +280,15 @@ lastIgnore = DuelBookDB.ignoredDuels[#DuelBookDB.ignoredDuels]
 check("timeout after a partial lookup is unknown level", lastIgnore and lastIgnore.reason == "unknown level", lastIgnore and lastIgnore.reason)
 
 -- Fake testduel still changes no rating.
-local ashaBefore = DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo
+local ashaBefore = DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo
 ns.InsertTestDuel("")
-check("fake testduel still changes no rating", DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo == ashaBefore)
+check("fake testduel still changes no rating", DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo == ashaBefore)
 
 -- Public ladder is capped at 50.
 for i = 1, 60 do
-  ns.EnsurePlayerRating("Ladder " .. i, DuelBookDB.publicElo.alpha)
-  DuelBookDB.publicElo.alpha["Ladder " .. i].publicElo = 1000 + i
-  DuelBookDB.publicElo.alpha["Ladder " .. i].rating = 1000 + i
+  ns.EnsurePlayerRating("Ladder " .. i, DuelBookDB.publicElo.alpha["60"])
+  DuelBookDB.publicElo.alpha["60"]["Ladder " .. i].publicElo = 1000 + i
+  DuelBookDB.publicElo.alpha["60"]["Ladder " .. i].rating = 1000 + i
 end
 local top = ns.GetPublicLadder()
 check("public ladder shows at most 50", #top == 50)
@@ -299,6 +299,7 @@ ns.ToggleMainWindow()
 check("window opens", ns.mainFrame:IsShown() == true)
 check("minimap button created", ns.minimapButton ~= nil)
 ns.mainFrame.tabRated.scripts.OnClick()
+check("locked ranked tab stays closed", ns.GetCurrentTab() == "ladder")
 check("rated tab shows the sign-up button", ns.mainFrame.signupButton ~= nil)
 check("test season label stays", ns.mainFrame.seasonText:GetText() == "Test season: ratings will reset at release")
 
@@ -311,7 +312,7 @@ check("slash show toggles closed", ns.mainFrame:IsShown() == false)
 
 -- resettest still clears test-season data only.
 SlashCmdList["DUELBOOK"]("resettest confirm")
-check("resettest clears publicElo.alpha", next(DuelBookDB.publicElo.alpha) == nil)
+check("resettest clears publicElo.alpha", next(DuelBookDB.publicElo.alpha["60"]) == nil)
 check("resettest leaves release table ready", type(DuelBookDB.publicElo.release) == "table")
 
 print("")

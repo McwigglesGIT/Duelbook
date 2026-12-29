@@ -25,7 +25,7 @@ jobs:
       - name: Offline Lua 5.1 tests
         run: |
           set -e
-          for test in tools/test_step2.lua tools/test_step3.lua tools/test_step4.lua tools/test_step5.lua tools/test_step6.lua tools/test_step7.lua tools/test_step7b.lua tools/test_step8.lua tools/test_step9.lua; do
+          for test in tools/test_step2.lua tools/test_step3.lua tools/test_step4.lua tools/test_step5.lua tools/test_step6.lua tools/test_step7.lua tools/test_step7b.lua tools/test_step8.lua tools/test_step9.lua tools/test_step10.lua; do
             echo "Running $test"
             lua "$test"
           done

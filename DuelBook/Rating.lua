@@ -1,22 +1,36 @@
 -- DuelBook Rating.lua
--- Step 3: Elo-style ratings for counted level-60 duels.
+-- Step 3: Elo-style ratings for counted public duels.
+-- Step 10: each level bracket has its own public ladder.
 --
--- Start rating: 1000
--- K-factor: 32
+-- Start rating: 1500
+-- K-factor: 40 for the first 19 counted games, then 24, or 16 at 2200+.
+-- Each player uses their own K.
 -- Ratings are display-only. They never set a gold amount.
 --
--- Public Elo lives in DuelBookDB.publicElo, split by season:
---   publicElo.alpha    test-season ladder, shown while TEST_SEASON is true
---   publicElo.release  full-release ladder, kept empty until the flag is flipped
+-- Public Elo lives in DuelBookDB.publicElo, split by season, then bracket:
+--   publicElo.alpha["60"]    test-season level 60 ladder
+--   publicElo.alpha["20"]    test-season 20-29 ladder
+--   publicElo.release[...]   full-release ladders, kept empty until the flag is flipped
 -- ratedElo is updated only by Rated.lua. Public rebuilds never write it.
+-- Rated stays level 60 only.
 --
 -- While ns.TEST_SEASON is true, real captured duels update publicElo.alpha only.
 -- Fake /duelbook testduel rows (isTest = true) never change any ratings table.
 
 local addonName, ns = ...
 
-ns.RATING_START = 1000
-ns.RATING_K = 32
+ns.RATING_START = 1500
+ns.RATING_K = 24
+ns.RATING_K_PROVISIONAL = 40
+ns.RATING_K_HIGH = 16
+ns.RATING_PROVISIONAL_GAMES = 20
+ns.RATING_HIGH_MARK = 2200
+ns.PUBLIC_PAIR_CAP = 3
+-- Ranked Weekly will reset on Tuesday 15:00 server time. Public ladders never reset.
+-- Lua weekday: Sunday = 1, Tuesday = 3.
+ns.WEEKLY_RESET_WDAY = 3
+ns.WEEKLY_RESET_HOUR = 15
+ns.WEEKLY_RESET_MINUTE = 0
 
 -- false: unconfirmed reported duels still update the Public Ladder, but are marked.
 -- true: only local captures and confirmed reports change ratings.
@@ -31,25 +45,94 @@ local function RoundRating(value)
   return math.ceil(value - 0.5)
 end
 
+-- Empty bracket tables for one season.
+function ns.EmptyBracketSeason()
+  local season = {}
+  local keys = ns.BRACKET_KEYS or { 10, 20, 30, 40, 50, 60 }
+  for i = 1, #keys do
+    season[tostring(keys[i])] = {}
+  end
+  return season
+end
+
+-- Bracket stored on a duel, or derived from the two levels.
+function ns.DuelBracket(duel)
+  if type(duel) ~= "table" then
+    return nil
+  end
+  if duel.winnerLevel and duel.loserLevel and ns.SameBracket then
+    local bracket = ns.SameBracket(duel.winnerLevel, duel.loserLevel)
+    if bracket then
+      return bracket
+    end
+    return nil
+  end
+  local stored = tonumber(duel.bracket)
+  if stored == 10 or stored == 20 or stored == 30 or stored == 40 or stored == 50 or stored == 60 then
+    return stored
+  end
+  return nil
+end
+
+function ns.GetLadderBracket()
+  if not ns.db then
+    ns.InitDB()
+  end
+  local bracket = ns.db.settings and tonumber(ns.db.settings.ladderBracket)
+  if bracket == 10 or bracket == 20 or bracket == 30 or bracket == 40 or bracket == 50 or bracket == 60 then
+    return bracket
+  end
+  return ns.PlayerBracket and ns.PlayerBracket() or 60
+end
+
+function ns.GetRecentBracket()
+  if not ns.db then
+    ns.InitDB()
+  end
+  local value = ns.db.settings and ns.db.settings.recentBracket
+  if value == "all" then
+    return "all"
+  end
+  local bracket = tonumber(value)
+  if bracket == 10 or bracket == 20 or bracket == 30 or bracket == 40 or bracket == 50 or bracket == 60 then
+    return bracket
+  end
+  return ns.PlayerBracket and ns.PlayerBracket() or 60
+end
+
 -- Which saved table the leaderboard and live updates should use.
-function ns.GetActiveRatingsTable()
+-- bracket defaults to the ladder filter, then level 60.
+function ns.GetActiveRatingsTable(bracket)
   if not ns.db then
     ns.InitDB()
   end
   if type(ns.db.publicElo) ~= "table" then
-    ns.db.publicElo = { alpha = {}, release = {} }
+    ns.db.publicElo = { alpha = ns.EmptyBracketSeason(), release = ns.EmptyBracketSeason() }
   end
   local season = ns.TEST_SEASON and "alpha" or "release"
-  if type(ns.db.publicElo[season]) ~= "table" then
-    ns.db.publicElo[season] = {}
+  if ns.EnsureSeasonBrackets then
+    ns.db.publicElo[season] = ns.EnsureSeasonBrackets(ns.db.publicElo[season])
+  elseif type(ns.db.publicElo[season]) ~= "table" then
+    ns.db.publicElo[season] = ns.EmptyBracketSeason()
   end
-  -- Keep the old step 3 names pointing at the same season table.
-  -- publicElo.alpha replaces testRatings. publicElo.release replaces ratings.
+  -- Keep the old step 3 names pointing at the level 60 ladder.
   if ns.TEST_SEASON then
-    ns.db.testRatings = ns.db.publicElo.alpha
+    ns.db.testRatings = ns.db.publicElo.alpha["60"]
   else
-    ns.db.ratings = ns.db.publicElo.release
+    ns.db.ratings = ns.db.publicElo.release["60"]
   end
+  bracket = tonumber(bracket) or ns.GetLadderBracket()
+  local key = ns.BracketKey and ns.BracketKey(bracket) or tostring(bracket or 60)
+  if type(ns.db.publicElo[season][key]) ~= "table" then
+    ns.db.publicElo[season][key] = {}
+  end
+  return ns.db.publicElo[season][key]
+end
+
+-- Season table for rebuilds. Callers pick the bracket inside it.
+function ns.GetActiveSeasonTable()
+  ns.GetActiveRatingsTable(60)
+  local season = ns.TEST_SEASON and "alpha" or "release"
   return ns.db.publicElo[season]
 end
 
@@ -107,6 +190,10 @@ function ns.InitRatings()
   elseif not ns.db.ratingsMeta.builtFromHistory then
     ns.RebuildRatings(true)
   end
+  if ns.db.ratingsMeta.ratedNeedsRebuild and ns.RebuildRatedRatings then
+    ns.RebuildRatedRatings(true)
+    ns.db.ratingsMeta.ratedNeedsRebuild = false
+  end
 end
 
 -- Return the saved row for one player in the given table.
@@ -154,14 +241,62 @@ function ns.ExpectedScore(mine, theirs)
   return 1 / (1 + 10 ^ ((theirs - mine) / 400))
 end
 
+-- K for one player. Provisional games use 40. At 20 games, 24, or 16 from 2200.
+function ns.KFactor(rating, games)
+  games = tonumber(games) or 0
+  rating = tonumber(rating) or ns.RATING_START
+  if games < (ns.RATING_PROVISIONAL_GAMES or 20) then
+    return ns.RATING_K_PROVISIONAL or 40
+  end
+  if rating >= (ns.RATING_HIGH_MARK or 2200) then
+    return ns.RATING_K_HIGH or 16
+  end
+  return ns.RATING_K or 24
+end
+
+function ns.IsProvisional(games)
+  return (tonumber(games) or 0) < (ns.RATING_PROVISIONAL_GAMES or 20)
+end
+
+function ns.FormatRating(rating, games)
+  local text = tostring(rating or ns.RATING_START)
+  if ns.IsProvisional(games) then
+    return text .. " ?"
+  end
+  return text
+end
+
 -- Apply one finished duel to two rating numbers.
+-- Each player uses their own K from their rating and counted games.
+-- Missing game counts are treated as provisional.
 -- Returns newWinnerRating, newLoserRating, both rounded to whole numbers.
-function ns.CalculateElo(winnerRating, loserRating)
+function ns.CalculateElo(winnerRating, loserRating, winnerGames, loserGames)
   local expectedWin = ns.ExpectedScore(winnerRating, loserRating)
   local expectedLoss = ns.ExpectedScore(loserRating, winnerRating)
-  local newWinner = RoundRating(winnerRating + ns.RATING_K * (1 - expectedWin))
-  local newLoser = RoundRating(loserRating + ns.RATING_K * (0 - expectedLoss))
+  local kWin = ns.KFactor(winnerRating, winnerGames or 0)
+  local kLoss = ns.KFactor(loserRating, loserGames or 0)
+  local newWinner = RoundRating(winnerRating + kWin * (1 - expectedWin))
+  local newLoser = RoundRating(loserRating + kLoss * (0 - expectedLoss))
   return newWinner, newLoser
+end
+
+local function ServerDay(stamp)
+  if type(date) == "function" then
+    local ok, text = pcall(date, "%Y-%m-%d", stamp or 0)
+    if ok and type(text) == "string" then
+      return text
+    end
+  end
+  return tostring(math.floor((stamp or 0) / 86400))
+end
+
+local function PairDayKey(duel)
+  local a = tostring(duel and duel.winner or "")
+  local b = tostring(duel and duel.loser or "")
+  if a > b then
+    a, b = b, a
+  end
+  return a .. "\t" .. b .. "\t" .. ServerDay(duel and duel.serverTime)
 end
 
 -- True when this saved row is a fake /duelbook testduel and must not change ratings.
@@ -195,7 +330,8 @@ function ns.ApplyRatedDuel(record)
   -- on every client.
   ns.RebuildRatings(true)
 
-  local ratingsTable = ns.GetActiveRatingsTable()
+  local bracket = ns.DuelBracket(record) or 60
+  local ratingsTable = ns.GetActiveRatingsTable(bracket)
   local winnerRow = ratingsTable[record.winner]
   local loserRow = ratingsTable[record.loser]
   local newWinner = winnerRow and (winnerRow.publicElo or winnerRow.rating) or ns.RATING_START
@@ -205,7 +341,8 @@ function ns.ApplyRatedDuel(record)
   if ns.TEST_SEASON then
     label = "Test ratings"
   end
-  ns.Notify(label .. ": " .. record.winner .. " " .. newWinner .. "  |  " .. record.loser .. " " .. newLoser, "duel")
+  local bracketLabel = ns.BracketLabel and ns.BracketLabel(bracket) or ("Level " .. tostring(bracket))
+  ns.Notify(label .. " (" .. bracketLabel .. "): " .. record.winner .. " " .. newWinner .. "  |  " .. record.loser .. " " .. newLoser, "duel")
 
   if ns.RefreshUI then
     ns.RefreshUI()
@@ -222,6 +359,9 @@ function ns.ShouldCountDuelForLadder(duel)
     if duel.reported and duel.confirm ~= "confirmed" and not duel.localSeen then
       return false
     end
+  end
+  if not ns.DuelBracket(duel) then
+    return false
   end
   return true
 end
@@ -249,15 +389,36 @@ local function SortedDuels(duels)
 end
 
 -- Replay one duel into a ratings table. Fake testduel rows are skipped.
-local function ReplayDuel(duel, ratingsTable)
+-- Public pairs only move ratings for the first 3 counted duels that server day.
+local function ReplayDuel(duel, seasonTable, pairCounts)
   if not ns.ShouldCountDuelForLadder(duel) then
     return false
   end
+  if pairCounts then
+    local key = PairDayKey(duel)
+    local seen = pairCounts[key] or 0
+    if seen >= (ns.PUBLIC_PAIR_CAP or 3) then
+      duel.ratingSkip = "daily pair cap"
+      duel.winnerDelta = 0
+      duel.loserDelta = 0
+      return false
+    end
+    pairCounts[key] = seen + 1
+  end
+  duel.ratingSkip = nil
+  local bracket = ns.DuelBracket(duel)
+  local key = ns.BracketKey and ns.BracketKey(bracket) or tostring(bracket)
+  if type(seasonTable[key]) ~= "table" then
+    seasonTable[key] = {}
+  end
+  local ratingsTable = seasonTable[key]
   local winnerRow = ns.EnsurePlayerRating(duel.winner, ratingsTable)
   local loserRow = ns.EnsurePlayerRating(duel.loser, ratingsTable)
   local oldWinner = winnerRow.publicElo
   local oldLoser = loserRow.publicElo
-  local newWinner, newLoser = ns.CalculateElo(oldWinner, oldLoser)
+  local winnerGames = (winnerRow.wins or 0) + (winnerRow.losses or 0)
+  local loserGames = (loserRow.wins or 0) + (loserRow.losses or 0)
+  local newWinner, newLoser = ns.CalculateElo(oldWinner, oldLoser, winnerGames, loserGames)
   winnerRow.publicElo = newWinner
   loserRow.publicElo = newLoser
   winnerRow.rating = newWinner
@@ -285,28 +446,27 @@ function ns.RebuildRatings(quiet)
 
   local counted = 0
   local duels = SortedDuels(ns.db.duels or {})
+  local pairCounts = {}
 
   if ns.TEST_SEASON then
-    ns.db.publicElo.alpha = {}
-    ns.db.testRatings = ns.db.publicElo.alpha
+    ns.db.publicElo.alpha = ns.EmptyBracketSeason()
+    ns.db.testRatings = ns.db.publicElo.alpha["60"]
     for i = 1, #duels do
-      if ReplayDuel(duels[i], ns.db.publicElo.alpha) then
+      if ReplayDuel(duels[i], ns.db.publicElo.alpha, pairCounts) then
         counted = counted + 1
       end
     end
     -- Real ratings stay empty and ready for the full release.
-    if type(ns.db.publicElo.release) ~= "table" then
-      ns.db.publicElo.release = {}
-    end
+    ns.db.publicElo.release = ns.EnsureSeasonBrackets and ns.EnsureSeasonBrackets(ns.db.publicElo.release) or ns.EmptyBracketSeason()
     ns.db.ratingsMeta.testBuiltFromHistory = true
   else
-    ns.db.publicElo.release = {}
-    ns.db.ratings = ns.db.publicElo.release
+    ns.db.publicElo.release = ns.EmptyBracketSeason()
+    ns.db.ratings = ns.db.publicElo.release["60"]
     for i = 1, #duels do
       local duel = duels[i]
       -- After release, only non-test-season real duels rebuild the real table.
       if duel and not duel.test and duel.season ~= "alpha" then
-        if ReplayDuel(duel, ns.db.publicElo.release) then
+        if ReplayDuel(duel, ns.db.publicElo.release, pairCounts) then
           counted = counted + 1
         end
       end
@@ -343,13 +503,13 @@ function ns.ResetRatings(confirmWord)
   end
 
   if ns.TEST_SEASON then
-    ns.db.publicElo.alpha = {}
-    ns.db.testRatings = ns.db.publicElo.alpha
+    ns.db.publicElo.alpha = ns.EmptyBracketSeason()
+    ns.db.testRatings = ns.db.publicElo.alpha["60"]
     ns.db.ratingsMeta.testBuiltFromHistory = true
     ns.Print("Test ratings cleared. Saved duels were not deleted.")
   else
-    ns.db.publicElo.release = {}
-    ns.db.ratings = ns.db.publicElo.release
+    ns.db.publicElo.release = ns.EmptyBracketSeason()
+    ns.db.ratings = ns.db.publicElo.release["60"]
     ns.db.ratingsMeta.builtFromHistory = true
     ns.Print("Ratings cleared. Saved duels were not deleted.")
   end
@@ -389,13 +549,11 @@ function ns.ResetTestSeason(confirmWord)
   end
   ns.db.duels = kept
   if type(ns.db.publicElo) ~= "table" then
-    ns.db.publicElo = { alpha = {}, release = {} }
+    ns.db.publicElo = { alpha = ns.EmptyBracketSeason(), release = ns.EmptyBracketSeason() }
   end
-  ns.db.publicElo.alpha = {}
-  ns.db.testRatings = ns.db.publicElo.alpha
-  if type(ns.db.publicElo.release) ~= "table" then
-    ns.db.publicElo.release = {}
-  end
+  ns.db.publicElo.alpha = ns.EmptyBracketSeason()
+  ns.db.testRatings = ns.db.publicElo.alpha["60"]
+  ns.db.publicElo.release = ns.EnsureSeasonBrackets and ns.EnsureSeasonBrackets(ns.db.publicElo.release) or ns.EmptyBracketSeason()
   if type(ns.db.ratings) ~= "table" then
     ns.db.ratings = {}
   end
@@ -421,13 +579,13 @@ end
 
 -- Build a sorted list for the leaderboard: highest rating first.
 -- Ties break by more wins, then by name.
--- During the test season this reads testRatings, never the real table.
-function ns.GetLeaderboard()
+-- During the test season this reads the test-season bracket, never the real table.
+function ns.GetLeaderboard(bracket)
   if not ns.db then
     ns.InitRatings()
   end
   local list = {}
-  local ratings = ns.GetActiveRatingsTable()
+  local ratings = ns.GetActiveRatingsTable(bracket or ns.GetLadderBracket())
   for name, row in pairs(ratings) do
     if type(row) == "table" then
       list[#list + 1] = {
@@ -435,6 +593,8 @@ function ns.GetLeaderboard()
         rating = row.publicElo or row.rating or ns.RATING_START,
         wins = row.wins or 0,
         losses = row.losses or 0,
+        games = (row.wins or 0) + (row.losses or 0),
+        provisional = ns.IsProvisional((row.wins or 0) + (row.losses or 0)),
         lastDuelTime = row.lastDuelTime or 0,
         classFile = ns.GetClass and ns.GetClass(name) or nil,
       }
@@ -457,9 +617,9 @@ function ns.GetLeaderboard()
   return list
 end
 
--- Public ladder shows at most the top 50.
-function ns.GetPublicLadder()
-  local list = ns.GetLeaderboard()
+-- Public ladder shows at most the top 50 of one bracket.
+function ns.GetPublicLadder(bracket)
+  local list = ns.GetLeaderboard(bracket or ns.GetLadderBracket())
   local top = {}
   local limit = 50
   if #list < limit then
@@ -472,41 +632,50 @@ function ns.GetPublicLadder()
 end
 
 -- Newest saved duels, newest first, up to `limit` rows.
-function ns.GetRecentDuels(limit)
+-- bracket "all" or nil shows every bracket. A number keeps that bracket only.
+function ns.GetRecentDuels(limit, bracket)
   if not ns.db then
     ns.InitDB()
   end
   limit = limit or 20
   local duels = ns.db.duels or {}
   local list = {}
-  local first = #duels - limit + 1
-  if first < 1 then
-    first = 1
+  local want = bracket
+  if want == nil then
+    want = "all"
   end
-  for i = #duels, first, -1 do
-    list[#list + 1] = duels[i]
+  for i = #duels, 1, -1 do
+    local duel = duels[i]
+    local duelBracket = ns.DuelBracket(duel) or tonumber(duel and duel.bracket) or 60
+    if want == "all" or tonumber(want) == duelBracket then
+      list[#list + 1] = duel
+      if #list >= limit then
+        break
+      end
+    end
   end
   return list
 end
 
 -- Print the current leaderboard in chat. Useful if the window is closed.
 function ns.PrintLeaderboard()
-  local list = ns.GetLeaderboard()
+  local bracket = ns.GetLadderBracket()
+  local list = ns.GetLeaderboard(bracket)
   if ns.TEST_SEASON then
     ns.Print("Test season: ratings will reset at release.")
   end
   if #list == 0 then
-    ns.Print("Leaderboard is empty. Count a real level-60 duel first.")
+    ns.Print("Leaderboard is empty. Count a real duel in " .. (ns.BracketLabel and ns.BracketLabel(bracket) or "this bracket") .. " first.")
     return
   end
-  ns.Print("Leaderboard:")
+  ns.Print("Leaderboard (" .. (ns.BracketLabel and ns.BracketLabel(bracket) or tostring(bracket)) .. "):")
   for i = 1, #list do
     local row = list[i]
     ns.Print(string.format(
-      "  %d. %s  rating %d  W %d  L %d",
+      "  %d. %s  rating %s  W %d  L %d",
       row.rank,
       row.name,
-      row.rating,
+      ns.FormatRating(row.rating, row.games),
       row.wins,
       row.losses
     ))

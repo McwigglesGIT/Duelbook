@@ -158,9 +158,11 @@ DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.1", ns.VERSION == "0.7.1" and ns.ADDON_VERSION == "0.7.1")
+check("version is 0.7.2", ns.VERSION == "0.7.2" and ns.ADDON_VERSION == "0.7.2")
 check("open rated queue defaults off", ns.RATED_OPEN_QUEUE == false)
-check("rated tab still exists", ns.mainFrame.tabRated ~= nil)
+check("ranked tab still exists", ns.mainFrame.tabRated ~= nil and ns.mainFrame.tabRated:GetText() == "Ranked")
+check("leagues tab exists", ns.mainFrame.tabLeagues ~= nil)
+check("ranked and leagues start locked", ns.FEATURE_RANKED == false and ns.FEATURE_LEAGUES == false)
 check("brand title is DuelBook", ns.mainFrame.brandTitle:GetText() == "DuelBook")
 check("zone text is the full zone name", ns.mainFrame.header.pill.label:GetText() == "Tirisfal Glades")
 check("section crest is gone", ns.mainFrame.header.crest == nil)
@@ -176,22 +178,33 @@ ns.mainFrame.tabRecent.scripts.OnClick()
 local recentStatus = ns.mainFrame.header.sub:GetText() or ""
 check("recent status has no next-round text", string.find(recentStatus, "Next round", 1, true) == nil, recentStatus)
 
+printed = {}
 SlashCmdList["DUELBOOK"]("rated")
-check("rated command opens the rated tab", ns.mainFrame.ratedPanel:IsShown() == true)
-check("championship card is shown", ns.mainFrame.champCard:IsShown() == true)
-check("championship card has the moderator line", string.find(ns.mainFrame.champBody:GetText() or "", "run by moderators", 1, true) ~= nil)
-check("sign-up button stays hidden", ns.mainFrame.primaryButton:IsShown() == false)
-check("rated ladder title stays visible", ns.mainFrame.ratedLadderTitle ~= nil)
+local sawSoon = false
+for i = 1, #printed do
+  if string.find(printed[i], "Ranked Weekly is coming soon.", 1, true) then
+    sawSoon = true
+  end
+end
+check("rated command says ranked weekly is coming soon", sawSoon)
+check("rated command does not open the ranked tab", ns.mainFrame.ratedPanel:IsShown() ~= true)
+local tabBefore = ns.GetCurrentTab()
+ns.mainFrame.tabRated.scripts.OnClick()
+check("ranked tab click does not leave the current tab", ns.GetCurrentTab() == tabBefore)
+check("ranked tab tooltip is the season teaser", ns.mainFrame.tabRated.tipText == "Ranked Weekly — Season 1 coming soon")
+ns.mainFrame.tabLeagues.scripts.OnClick()
+check("leagues tab click does not leave the current tab", ns.GetCurrentTab() == tabBefore)
+check("leagues tab tooltip is the coming soon line", ns.mainFrame.tabLeagues.tipText == "Leagues — private brackets, coming soon")
 
 local before = printed and #printed or 0
 SlashCmdList["DUELBOOK"]("signup")
 local sawClosed = false
 for i = before + 1, #printed do
-  if string.find(printed[i], "Rated sign-up is handled by moderators in championship events (coming soon).", 1, true) then
+  if string.find(printed[i], "Ranked Weekly is coming soon.", 1, true) then
     sawClosed = true
   end
 end
-check("signup command explains the closed queue", sawClosed)
+check("signup command says ranked weekly is coming soon", sawClosed)
 
 DuelBookDB.settings.shareEnabled = true
 local signupMsg = ns.EncodeRatedSignup("Asha Brightvale", 60, 1000, 1700000000, 1)
@@ -204,7 +217,7 @@ ns.ShowOptions()
 check("options hides the daily reset control", ns.optionsFrame.resetText:IsShown() == false)
 check("notifications tab exists", ns.mainFrame.tabNotify ~= nil)
 check("chat echo defaults off", DuelBookDB.settings.notifyInChat == false)
-check("schema is 7", DuelBookDB.schemaVersion == 7)
+check("schema is 9", DuelBookDB.schemaVersion == 9)
 
 local chatBefore = #printed
 ns.Notify("Select a name in the rated list first.", "warn")
@@ -248,17 +261,17 @@ ns.HandleSharePayload(oldAnnounce, "Asha Brightvale")
 check("peer without version is ignored", ns.newerVersion == nil)
 
 local newHello = ns.EncodeAnnounce("Borin Stonehelm", 60, "WARRIOR")
-check("hello includes addon version", string.find(newHello, "0.7.1", 1, true) ~= nil, newHello)
-ns.HandleSharePayload("DB5|1|A|Cora Windlane|60|PRIEST|0.7.2", "Cora Windlane")
-check("newer peer sets the available version", ns.newerVersion == "0.7.2")
+check("hello includes addon version", string.find(newHello, "0.7.2", 1, true) ~= nil, newHello)
+ns.HandleSharePayload("DB5|1|A|Cora Windlane|60|PRIEST|0.7.3", "Cora Windlane")
+check("newer peer sets the available version", ns.newerVersion == "0.7.3")
 local sawNewer = false
 for i = 1, #DuelBookDB.notifications do
-  if DuelBookDB.notifications[i].text == "A newer DuelBook (0.7.2) is available." then
+  if DuelBookDB.notifications[i].text == "A newer DuelBook (0.7.3) is available." then
     sawNewer = true
   end
 end
 check("newer version notifies once", sawNewer)
-ns.HandleSharePayload("DB5|1|A|Dara Oakenshield|60|MAGE|0.7.3", "Dara Oakenshield")
+ns.HandleSharePayload("DB5|1|A|Dara Oakenshield|60|MAGE|0.7.4", "Dara Oakenshield")
 local newerCount = 0
 for i = 1, #DuelBookDB.notifications do
   if string.find(DuelBookDB.notifications[i].text or "", "A newer DuelBook", 1, true) then
@@ -267,7 +280,7 @@ for i = 1, #DuelBookDB.notifications do
 end
 check("newer version notice stays once per session", newerCount == 1)
 ns.HandleSharePayload("DB5|1|A|Eda Moss|60|MAGE|9.0.0", "Eda Moss")
-check("absurd version does not replace the notice", ns.newerVersion == "0.7.3")
+check("absurd version does not replace the notice", ns.newerVersion == "0.7.4")
 
 check("minimap button exists", ns.minimapButton ~= nil)
 check("minimap default angle is 225", DuelBookDB.settings.minimap.angle == 225)

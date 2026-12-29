@@ -1,5 +1,5 @@
 -- DuelBook UI.lua
--- 0.7.1 window: flat panels, chamfered corners, notifications, championship Rated tab.
+-- 0.7.2 window: level-bracket filters and faction PvP theming.
 --
 -- One outer frame, spacing and thin dividers, and flat rows.
 -- Panels use CreateTexture solid fills. Chamfered corners use small alpha TGAs.
@@ -59,7 +59,7 @@ local COL_LOSE_X, COL_LOSE_W = 168, 112
 local COL_TIME_X, COL_TIME_W = 282, 52
 local COL_DELTA_X, COL_DELTA_W = 336, 72
 
--- Charcoal PvP palette with an amber/gold accent.
+-- Charcoal PvP palette. Accent and border tint follow the faction theme.
 local C_PANEL = { 0.078, 0.067, 0.055 }
 local C_CARD = { 0.125, 0.106, 0.082 }
 local C_CARD_HOVER = { 0.180, 0.145, 0.090 }
@@ -71,24 +71,43 @@ local C_ACCENT = { 0.961, 0.773, 0.259 }
 local C_ACCENT_DIM = { 0.420, 0.340, 0.140 }
 local C_NAV = { 0.050, 0.042, 0.034 }
 
+-- Horde blood red, Alliance royal blue (#2F6FD6), Neutral gold/bronze.
+local THEME_COLORS = {
+  horde = {
+    accent = { 0.722, 0.145, 0.125 },
+    dim = { 0.380, 0.090, 0.075 },
+    line = { 0.560, 0.160, 0.120 },
+  },
+  alliance = {
+    accent = { 0.184, 0.435, 0.839 },
+    dim = { 0.120, 0.240, 0.460 },
+    line = { 0.280, 0.420, 0.640 },
+  },
+  neutral = {
+    accent = { 0.780, 0.620, 0.320 },
+    dim = { 0.420, 0.340, 0.160 },
+    line = { 0.460, 0.360, 0.180 },
+  },
+}
+
 -- Rating bands map to the vanilla PvP insignia files PvPRank01..PvPRank14.
 -- Names are DuelBook's own and stay faction-neutral.
 -- Forever 1.60.1 ships Interface\PvPRankBadges\PvPRank01.blp through PvPRank14.blp.
 local RANK_BANDS = {
-  { min = 0,    max = 949,  badge = 1,  name = "Squire",     r = 0.55, g = 0.50, b = 0.42 },
-  { min = 950,  max = 999,  badge = 2,  name = "Recruit",    r = 0.62, g = 0.58, b = 0.48 },
-  { min = 1000, max = 1049, badge = 3,  name = "Duelist",    r = 0.72, g = 0.62, b = 0.38 },
-  { min = 1050, max = 1099, badge = 4,  name = "Veteran",    r = 0.78, g = 0.64, b = 0.32 },
-  { min = 1100, max = 1149, badge = 5,  name = "Blade",      r = 0.82, g = 0.66, b = 0.28 },
-  { min = 1150, max = 1199, badge = 6,  name = "Challenger", r = 0.86, g = 0.68, b = 0.24 },
-  { min = 1200, max = 1249, badge = 7,  name = "Contender",  r = 0.88, g = 0.70, b = 0.22 },
-  { min = 1250, max = 1299, badge = 8,  name = "Blademaster",r = 0.90, g = 0.72, b = 0.20 },
-  { min = 1300, max = 1349, badge = 9,  name = "Highblade",  r = 0.92, g = 0.74, b = 0.20 },
-  { min = 1350, max = 1399, badge = 10, name = "Banneret",   r = 0.94, g = 0.76, b = 0.22 },
-  { min = 1400, max = 1449, badge = 11, name = "Warmaster",  r = 0.95, g = 0.78, b = 0.24 },
-  { min = 1450, max = 1499, badge = 12, name = "Legend",     r = 0.96, g = 0.80, b = 0.26 },
-  { min = 1500, max = 1549, badge = 13, name = "Paragon",    r = 0.97, g = 0.82, b = 0.28 },
-  { min = 1550, max = 9999, badge = 14, name = "Sovereign",  r = 1.00, g = 0.84, b = 0.30 },
+  { min = 0,    max = 1449, badge = 1,  name = "Squire",     r = 0.55, g = 0.50, b = 0.42 },
+  { min = 1450, max = 1499, badge = 2,  name = "Recruit",    r = 0.62, g = 0.58, b = 0.48 },
+  { min = 1500, max = 1549, badge = 3,  name = "Duelist",    r = 0.72, g = 0.62, b = 0.38 },
+  { min = 1550, max = 1599, badge = 4,  name = "Veteran",    r = 0.78, g = 0.64, b = 0.32 },
+  { min = 1600, max = 1649, badge = 5,  name = "Blade",      r = 0.82, g = 0.66, b = 0.28 },
+  { min = 1650, max = 1699, badge = 6,  name = "Challenger", r = 0.86, g = 0.68, b = 0.24 },
+  { min = 1700, max = 1749, badge = 7,  name = "Contender",  r = 0.88, g = 0.70, b = 0.22 },
+  { min = 1750, max = 1799, badge = 8,  name = "Blademaster",r = 0.90, g = 0.72, b = 0.20 },
+  { min = 1800, max = 1849, badge = 9,  name = "Highblade",  r = 0.92, g = 0.74, b = 0.20 },
+  { min = 1850, max = 1899, badge = 10, name = "Banneret",   r = 0.94, g = 0.76, b = 0.22 },
+  { min = 1900, max = 1949, badge = 11, name = "Warmaster",  r = 0.95, g = 0.78, b = 0.24 },
+  { min = 1950, max = 1999, badge = 12, name = "Legend",     r = 0.96, g = 0.80, b = 0.26 },
+  { min = 2000, max = 2199, badge = 13, name = "Paragon",    r = 0.97, g = 0.82, b = 0.28 },
+  { min = 2200, max = 9999, badge = 14, name = "Sovereign",  r = 1.00, g = 0.84, b = 0.30 },
 }
 
 -- One table keeps InitUI under Lua 5.1's limit of 60 upvalues.
@@ -118,6 +137,9 @@ local uiReady = false
 local pendingPopupId = nil
 local InitChallengePopup
 local InitMinimapButton
+local CloseBracketMenu
+local BuildBracketFilters
+local RefreshBracketFilters
 local PlaceRatedSections
 local refreshing = false
 local HideEmblem
@@ -768,12 +790,22 @@ local function MakeTab(parent, text, iconPaths, width)
   function tab:GetText()
     return self.label:GetText()
   end
+  tab.soon = MakeLabel(tab, Font("small"), 9)
+  tab.soon:SetPoint("TOP", tab, "TOP", 0, -2)
+  Justify(tab.soon, "CENTER")
+  tab.soon:SetText("Soon")
+  ColorLabel(tab.soon, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+  tab.soon:Hide()
   tab:SetScript("OnEnter", function(self)
     if self.bg then
       SetSolid(self.bg, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
     end
+    if self.tipText then
+      ShowTip(self, self.tipText)
+    end
   end)
   tab:SetScript("OnLeave", function()
+    HideTip()
     if ns.RefreshUI then
       ns.RefreshUI()
     end
@@ -996,6 +1028,21 @@ function ns.ResolveFactionTheme()
   return "neutral"
 end
 
+local function CopyColor(dest, src)
+  dest[1], dest[2], dest[3] = src[1], src[2], src[3]
+end
+
+-- Mutate the shared accent tables so later paints use the active theme.
+function ns.ApplyFactionColors()
+  local theme = ns.ResolveFactionTheme()
+  local colors = THEME_COLORS[theme] or THEME_COLORS.neutral
+  CopyColor(C_ACCENT, colors.accent)
+  CopyColor(C_ACCENT_DIM, colors.dim)
+  CopyColor(C_LINE, colors.line)
+  ns.activeTheme = theme
+  return theme
+end
+
 local PAULDON_SIZE = 58
 -- Shoulders sit on the outer top corners, mostly outside the frame.
 -- A small inner edge tucks under the chamfered border and never covers content.
@@ -1043,15 +1090,16 @@ local function LoadDecorTexture(tex, paths)
   return false
 end
 
-local function TintPauldron(tex, theme)
-  if not tex or not tex.SetVertexColor then
-    return
-  end
-  if theme == "alliance" then
-    pcall(tex.SetVertexColor, tex, 0.62, 0.74, 1.0, 1)
-  elseif theme == "neutral" then
-    pcall(tex.SetVertexColor, tex, 0.86, 0.86, 0.86, 1)
-  else
+local function PauldronPaths(theme, side)
+  local faction = theme == "alliance" and "Alliance" or "Horde"
+  return {
+    "Interface\\AddOns\\DuelBook\\Media\\" .. faction .. "-Pauldron-" .. side,
+    "Interface\\AddOns\\Duelbook\\Media\\" .. faction .. "-Pauldron-" .. side,
+  }
+end
+
+local function TintPauldron(tex)
+  if tex and tex.SetVertexColor then
     pcall(tex.SetVertexColor, tex, 1, 1, 1, 1)
   end
 end
@@ -1073,27 +1121,83 @@ local function PaintHeaderBand(frame, theme)
   end
 end
 
+-- Built-in 1.60.1 faction crests. Missing files hide the watermark.
 local function WatermarkPaths(theme)
   if theme == "alliance" then
     return {
-      "Interface\\Icons\\INV_BannerPVP_02",
-      "Interface\\PVPFrame\\PVP-Banner-Alliance",
       "Interface\\TargetingFrame\\UI-PVP-Alliance",
-      "Interface\\Icons\\Ability_DualWield",
+      "Interface\\PVPFrame\\PVP-Currency-Alliance",
+      "Interface\\GroupFrame\\UI-Group-PVP-Alliance",
     }
   end
   if theme == "horde" then
     return {
-      "Interface\\Icons\\INV_BannerPVP_01",
-      "Interface\\PVPFrame\\PVP-Banner-Horde",
       "Interface\\TargetingFrame\\UI-PVP-Horde",
-      "Interface\\Icons\\Ability_DualWield",
+      "Interface\\PVPFrame\\PVP-Currency-Horde",
+      "Interface\\GroupFrame\\UI-Group-PVP-Horde",
     }
   end
-  return {
-    "Interface\\Icons\\Ability_DualWield",
-    "Interface\\Icons\\INV_Sword_04",
-  }
+  return {}
+end
+
+local function PaintAccentBits(frame)
+  if not frame then
+    return
+  end
+  if frame.brandTitle then
+    ColorLabel(frame.brandTitle, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+  end
+  if frame.champTitle then
+    ColorLabel(frame.champTitle, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+  end
+  if frame.infoTitle then
+    ColorLabel(frame.infoTitle, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+  end
+  if frame.updateBanner then
+    ColorLabel(frame.updateBanner, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+  end
+  if frame.matchTitle then
+    ColorLabel(frame.matchTitle, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+  end
+  local tabs = { frame.tabLadder, frame.tabRated, frame.tabLeagues, frame.tabRecent, frame.tabNotify }
+  for i = 1, #tabs do
+    local tab = tabs[i]
+    if tab and tab.underline then
+      SetSolid(tab.underline, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    end
+  end
+  local primaries = { frame.ladderPrimary, frame.primaryButton }
+  for i = 1, #primaries do
+    local button = primaries[i]
+    if button and button.primary and button.CreateTexture then
+      ApplyChamfer(button, BUTTON_CUT, { C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1 }, C_ACCENT, "Button-Fill", "Button-Edge")
+      button.bg = button.fallbackBg
+    end
+  end
+  if frame.ladderHeader and frame.ladderHeader.rule then
+    SetSolid(frame.ladderHeader.rule, C_LINE[1], C_LINE[2], C_LINE[3], 1)
+  end
+  if frame.recentHeader and frame.recentHeader.rule then
+    SetSolid(frame.recentHeader.rule, C_LINE[1], C_LINE[2], C_LINE[3], 1)
+  end
+  if frame.champRule then
+    SetSolid(frame.champRule, C_LINE[1], C_LINE[2], C_LINE[3], 1)
+  end
+  if frame.header and frame.header.rule then
+    SetSolid(frame.header.rule, C_LINE[1], C_LINE[2], C_LINE[3], 1)
+  end
+end
+
+function ns.ApplyFactionTheme()
+  local frame = ns.mainFrame
+  local theme = ns.ApplyFactionColors()
+  if not frame then
+    return theme
+  end
+  PaintFrame(frame, C_PANEL[1], C_PANEL[2], C_PANEL[3], (ns.db and ns.db.settings and ns.db.settings.windowOpacity) or 0.98)
+  PaintAccentBits(frame)
+  PaintHeaderBand(frame, theme)
+  return theme
 end
 
 function ns.ApplyDecorations()
@@ -1108,18 +1212,26 @@ function ns.ApplyDecorations()
   local theme = ns.ResolveFactionTheme()
   PaintHeaderBand(frame, theme)
 
+  -- Neutral has no pauldrons. Shoulder armor still hides Horde and Alliance art.
+  local wear = show and theme ~= "neutral"
   if frame.pauldronLeft then
-    if show and frame.pauldronLeft.loaded then
+    if wear then
+      frame.pauldronLeft.loaded = LoadDecorTexture(frame.pauldronLeft.art, PauldronPaths(theme, "Left"))
+    end
+    if wear and frame.pauldronLeft.loaded then
       frame.pauldronLeft:Show()
-      TintPauldron(frame.pauldronLeft.art, theme)
+      TintPauldron(frame.pauldronLeft.art)
     else
       frame.pauldronLeft:Hide()
     end
   end
   if frame.pauldronRight then
-    if show and frame.pauldronRight.loaded then
+    if wear then
+      frame.pauldronRight.loaded = LoadDecorTexture(frame.pauldronRight.art, PauldronPaths(theme, "Right"))
+    end
+    if wear and frame.pauldronRight.loaded then
       frame.pauldronRight:Show()
-      TintPauldron(frame.pauldronRight.art, theme)
+      TintPauldron(frame.pauldronRight.art)
     else
       frame.pauldronRight:Hide()
     end
@@ -1132,16 +1244,20 @@ function ns.ApplyDecorations()
     end
   end
   if frame.watermark then
-    if show then
-      local loaded = LoadDecorTexture(frame.watermark, WatermarkPaths(theme))
-      if loaded then
-        if frame.watermark.SetVertexColor then
-          pcall(frame.watermark.SetVertexColor, frame.watermark, 1, 1, 1, 0.08)
-        end
-        frame.watermark:Show()
-      else
-        frame.watermark:Hide()
+    local paths = WatermarkPaths(theme)
+    local loaded = #paths > 0 and LoadDecorTexture(frame.watermark, paths)
+    if loaded then
+      if frame.watermark.SetTexCoord then
+        -- TargetingFrame PvP icons keep the crest in the upper-left of the file.
+        pcall(frame.watermark.SetTexCoord, frame.watermark, 0, 0.65625, 0, 0.65625)
       end
+      if frame.watermark.SetVertexColor then
+        pcall(frame.watermark.SetVertexColor, frame.watermark, 1, 1, 1, 0.12)
+      end
+      if frame.watermark.SetAlpha then
+        pcall(frame.watermark.SetAlpha, frame.watermark, 0.12)
+      end
+      frame.watermark:Show()
     else
       frame.watermark:Hide()
     end
@@ -1154,7 +1270,9 @@ function ns.ApplyWindowSettings()
     return
   end
   ApplySavedScale(frame)
+  ns.ApplyFactionColors()
   PaintFrame(frame, C_PANEL[1], C_PANEL[2], C_PANEL[3], WindowOpacity())
+  PaintAccentBits(frame)
   if ns.RefreshMinimapButton then
     ns.RefreshMinimapButton()
   elseif ns.db and ns.db.settings and ns.db.settings.minimapShown == false then
@@ -1191,9 +1309,10 @@ local function BuildDecorations(frame)
     SetSolid(frame.headerRule, C_LINE[1], C_LINE[2], C_LINE[3], 1)
 
     frame.watermark = frame:CreateTexture(nil, "BACKGROUND")
-    frame.watermark:SetWidth(180)
-    frame.watermark:SetHeight(180)
-    frame.watermark:SetPoint("CENTER", frame, "CENTER", 0, -20)
+    frame.watermark:SetWidth(64)
+    frame.watermark:SetHeight(64)
+    frame.watermark:SetPoint("CENTER", frame, "TOP", 0, -18)
+    frame.watermark:Hide()
   end
 
   local left = MakeDecorFrame(frame, "DuelBookPauldronLeft")
@@ -1203,10 +1322,7 @@ local function BuildDecorations(frame)
   if left.CreateTexture then
     left.art = left:CreateTexture(nil, "OVERLAY")
     left.art:SetAllPoints(left)
-    left.loaded = LoadDecorTexture(left.art, {
-      "Interface\\AddOns\\DuelBook\\Media\\Pauldron-Left",
-      "Interface\\AddOns\\Duelbook\\Media\\Pauldron-Left",
-    })
+    left.loaded = LoadDecorTexture(left.art, PauldronPaths(ns.ResolveFactionTheme(), "Left"))
   end
   if not left.loaded then
     left:Hide()
@@ -1220,10 +1336,7 @@ local function BuildDecorations(frame)
   if right.CreateTexture then
     right.art = right:CreateTexture(nil, "OVERLAY")
     right.art:SetAllPoints(right)
-    right.loaded = LoadDecorTexture(right.art, {
-      "Interface\\AddOns\\DuelBook\\Media\\Pauldron-Right",
-      "Interface\\AddOns\\Duelbook\\Media\\Pauldron-Right",
-    })
+    right.loaded = LoadDecorTexture(right.art, PauldronPaths(ns.ResolveFactionTheme(), "Right"))
   end
   if not right.loaded then
     right:Hide()
@@ -1251,20 +1364,52 @@ local function HighlightTabs(frame)
         tab.underline:Hide()
       end
     end
-    if active then
+    if tab.locked then
+      ColorLabel(tab.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+      if tab.icon then
+        tab.icon:Hide()
+      end
+      if tab.soon then
+        tab.soon:Show()
+      end
+      if tab.underline then
+        tab.underline:Hide()
+      end
+    elseif active then
       ColorLabel(tab.label, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+      if tab.icon then
+        tab.icon:Show()
+      end
+      if tab.soon then
+        tab.soon:Hide()
+      end
       if tab.icon and tab.icon.SetVertexColor then
         pcall(tab.icon.SetVertexColor, tab.icon, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
       end
     else
       ColorLabel(tab.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+      if tab.icon then
+        tab.icon:Show()
+      end
+      if tab.soon then
+        tab.soon:Hide()
+      end
       if tab.icon and tab.icon.SetVertexColor then
         pcall(tab.icon.SetVertexColor, tab.icon, C_MUTED[1], C_MUTED[2], C_MUTED[3], 1)
       end
     end
   end
+  if frame.tabRated then
+    frame.tabRated.locked = not (ns.RankedEnabled and ns.RankedEnabled())
+    frame.tabRated.tipText = frame.tabRated.locked and "Ranked Weekly — Season 1 coming soon" or nil
+  end
+  if frame.tabLeagues then
+    frame.tabLeagues.locked = not (ns.LeaguesEnabled and ns.LeaguesEnabled())
+    frame.tabLeagues.tipText = frame.tabLeagues.locked and "Leagues — private brackets, coming soon" or nil
+  end
   PaintTab(frame.tabLadder, currentTab == "ladder")
   PaintTab(frame.tabRated, currentTab == "rated")
+  PaintTab(frame.tabLeagues, currentTab == "leagues")
   PaintTab(frame.tabRecent, currentTab == "recent")
   PaintTab(frame.tabNotify, currentTab == "notifications")
 end
@@ -1365,7 +1510,7 @@ local function StatusBadge(duel)
 end
 
 local function BandForRating(rating)
-  rating = tonumber(rating) or 1000
+  rating = tonumber(rating) or (ns.RATING_START or 1500)
   local chosen = RANK_BANDS[1]
   for i = 1, #RANK_BANDS do
     local band = RANK_BANDS[i]
@@ -1510,15 +1655,24 @@ local function FillLadderRows(rows, list, offset, visible)
       row.selected = false
       PaintRow(row, false)
       local rank = data.rank or (offset + i)
-      local rating = data.rating or 1000
+      local rating = data.rating or (ns.RATING_START or 1500)
       local band = PlaceRank(row, rank, rating)
       local r, g, b = ClassRGB(data.classFile)
       ColorLabel(row.col2, r, g, b)
       SetTextIf(row.col2, tostring(data.name))
       SetTextIf(row.col3, tostring(data.wins or 0))
       SetTextIf(row.col4, tostring(data.losses or 0))
-      SetTextIf(row.col5, tostring(rating))
-      row.tipText = tostring(data.name) .. "  " .. tostring(band and band.name or "") .. "  " .. tostring(data.wins or 0) .. "-" .. tostring(data.losses or 0) .. "  rating " .. tostring(rating)
+      local shown = ns.FormatRating and ns.FormatRating(rating, data.games or ((data.wins or 0) + (data.losses or 0))) or tostring(rating)
+      SetTextIf(row.col5, shown)
+      if data.provisional then
+        ColorLabel(row.col5, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+      else
+        ColorLabel(row.col5, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+      end
+      row.tipText = tostring(data.name) .. "  " .. tostring(band and band.name or "") .. "  " .. tostring(data.wins or 0) .. "-" .. tostring(data.losses or 0) .. "  " .. shown
+      if data.provisional then
+        row.tipText = row.tipText .. "  provisional"
+      end
       row:Show()
     else
       ClearRow(row, 5)
@@ -1574,13 +1728,17 @@ local function ShowPublicLadder(frame)
   end
   frame.ratedText:Hide()
 
-  local list = ns.GetPublicLadder and ns.GetPublicLadder() or {}
+  local bracket = ns.GetLadderBracket and ns.GetLadderBracket() or 60
+  local list = ns.GetPublicLadder and ns.GetPublicLadder(bracket) or {}
+  if frame.ladderHeader and frame.ladderHeader.labels and frame.ladderHeader.labels[5] then
+    frame.ladderHeader.labels[5]:SetText("Rating")
+  end
   local visible = LADDER_MAX_ROWS
   frame.ladderOffset = ClampOffset(frame.ladderOffset or 0, #list, visible)
   UpdateGutter(frame.ladderGutter, frame.ladderOffset, #list, visible)
 
   if #list == 0 then
-    SetTextIf(frame.emptyText, "No ladder results yet. A counted level-60 duel will appear here.")
+    SetTextIf(frame.emptyText, "No ladder results yet. A counted duel in this bracket will appear here.")
     frame.emptyText:Show()
   else
     frame.emptyText:Hide()
@@ -1590,8 +1748,12 @@ local function ShowPublicLadder(frame)
   SetTextIf(frame.infoTitle, "LATEST")
   SetTextIf(frame.infoBody, LatestDuelLine())
   frame.infoCard:Show()
-  frame.ladderPrimary:Show()
-  frame.ladderPrimary:SetText("Open Rated")
+  if ns.RankedEnabled and ns.RankedEnabled() then
+    frame.ladderPrimary:Show()
+    frame.ladderPrimary:SetText("Open Ranked")
+  else
+    frame.ladderPrimary:Hide()
+  end
 end
 
 local function KindColor(kind)
@@ -1722,7 +1884,7 @@ local function ShowRecentTab(frame)
   frame.ratedText:Hide()
   frame.ladderPrimary:Hide()
 
-  local recent = ns.GetRecentDuels and ns.GetRecentDuels(20) or {}
+  local recent = ns.GetRecentDuels and ns.GetRecentDuels(20, ns.GetRecentBracket and ns.GetRecentBracket() or "all") or {}
   local visible = RECENT_MAX_ROWS
   frame.recentOffset = ClampOffset(frame.recentOffset or 0, #recent, visible)
   UpdateGutter(frame.recentGutter, frame.recentOffset, #recent, visible)
@@ -1768,6 +1930,13 @@ HideLadderWidgets = function(frame)
   if frame.ladderPrimary then
     frame.ladderPrimary:Hide()
   end
+  if frame.ladderBracketButton then
+    frame.ladderBracketButton:Hide()
+  end
+  if frame.recentBracketButton then
+    frame.recentBracketButton:Hide()
+  end
+  CloseBracketMenu(frame)
   for i = 1, LADDER_MAX_ROWS do
     ClearRow(frame.ladderRows[i], 5)
   end
@@ -1925,9 +2094,9 @@ local function ShowRatedTabContents(frame)
       local r, g, b = ClassRGB(data.classFile)
       ColorLabel(row.col1, r, g, b)
       SetTextIf(row.col1, tostring(data.name))
-      SetTextIf(row.col2, "Lv " .. tostring(data.level or 60) .. "   rated " .. tostring(data.ratedRating or 1000) .. "   " .. ns.FormatTimeAgo(data.signedAt))
+      SetTextIf(row.col2, "Lv " .. tostring(data.level or 60) .. "   rated " .. tostring(data.ratedRating or ns.RATED_START or 1500) .. "   " .. ns.FormatTimeAgo(data.signedAt))
       row.playerName = data.name
-      row.tipText = tostring(data.name) .. "  rated " .. tostring(data.ratedRating or 1000)
+      row.tipText = tostring(data.name) .. "  rated " .. tostring(data.ratedRating or ns.RATED_START or 1500)
       row:Show()
     else
       ClearRow(row, 2)
@@ -1985,7 +2154,7 @@ local function ShowRatedTabContents(frame)
         end
       end
     end
-    PlaceRatedSections(frame, -84)
+    PlaceRatedSections(frame, -118)
   else
     PlaceRatedSections(frame, frame.ratedLadderTop or -160)
   end
@@ -2058,7 +2227,7 @@ local function RefreshHeader(frame)
     end
   elseif currentTab == "recent" then
     SetTextIf(header.title, "Recent")
-    local recent = ns.GetRecentDuels and ns.GetRecentDuels(20) or {}
+    local recent = ns.GetRecentDuels and ns.GetRecentDuels(20, ns.GetRecentBracket and ns.GetRecentBracket() or "all") or {}
     status = tostring(#recent) .. " recent duels  ·  " .. tostring(DuelsToday()) .. " duels today"
   elseif currentTab == "notifications" then
     SetTextIf(header.title, "Notifications")
@@ -2066,7 +2235,7 @@ local function RefreshHeader(frame)
     status = tostring(#notes) .. " saved  ·  newest first"
   else
     SetTextIf(header.title, "Public Ladder")
-    local list = ns.GetPublicLadder and ns.GetPublicLadder() or {}
+    local list = ns.GetPublicLadder and ns.GetPublicLadder(ns.GetLadderBracket and ns.GetLadderBracket() or 60) or {}
     status = tostring(#list) .. " duelists  ·  " .. tostring(DuelsToday()) .. " duels today"
     local rank = PlayerPublicRank()
     if rank then
@@ -2093,6 +2262,7 @@ function ns.RefreshUI()
 
   HighlightTabs(frame)
   RefreshHeader(frame)
+  RefreshBracketFilters(frame)
 
   if currentTab == "rated" then
     if frame.notifyPanel then frame.notifyPanel:Hide() end
@@ -2123,6 +2293,10 @@ function ns.RefreshUI()
 end
 
 function ns.ShowRatedTab()
+  if not (ns.RankedEnabled and ns.RankedEnabled()) then
+    ns.Print(ns.RankedComingSoonMessage and ns.RankedComingSoonMessage() or "Ranked Weekly is coming soon.")
+    return
+  end
   local frame = ns.InitUI()
   currentTab = "rated"
   ns.ApplyWindowSettings()
@@ -2132,6 +2306,20 @@ function ns.ShowRatedTab()
 end
 
 local function SelectTab(tabName)
+  if tabName == "rated" and not (ns.RankedEnabled and ns.RankedEnabled()) then
+    local frame = ns.mainFrame
+    if frame and frame.tabRated then
+      ShowTip(frame.tabRated, "Ranked Weekly — Season 1 coming soon")
+    end
+    return
+  end
+  if tabName == "leagues" and not (ns.LeaguesEnabled and ns.LeaguesEnabled()) then
+    local frame = ns.mainFrame
+    if frame and frame.tabLeagues then
+      ShowTip(frame.tabLeagues, "Leagues — private brackets, coming soon")
+    end
+    return
+  end
   currentTab = tabName
   if tabName == "notifications" and ns.MarkNotificationsRead then
     ns.MarkNotificationsRead()
@@ -2283,6 +2471,155 @@ local function MakeRecentRow(parent)
   end
   Justify(row.col6, "RIGHT")
   return row
+end
+
+CloseBracketMenu = function(frame)
+  if frame and frame.bracketMenu then
+    frame.bracketMenu:Hide()
+  end
+end
+
+local function BracketChoices(which)
+  if which == "recent" then
+    return { "all", 10, 20, 30, 40, 50, 60 }
+  end
+  return { 10, 20, 30, 40, 50, 60 }
+end
+
+local function CurrentBracketChoice(which)
+  if which == "recent" then
+    return ns.GetRecentBracket and ns.GetRecentBracket() or "all"
+  end
+  return ns.GetLadderBracket and ns.GetLadderBracket() or 60
+end
+
+local function ApplyBracketChoice(which, value)
+  if not ns.db then
+    ns.InitDB()
+  end
+  if which == "recent" then
+    ns.db.settings.recentBracket = value
+  else
+    ns.db.settings.ladderBracket = value
+  end
+  CloseBracketMenu(ns.mainFrame)
+  if ns.RefreshUI then
+    ns.RefreshUI()
+  end
+end
+
+local function OpenBracketMenu(frame, which)
+  if not frame or not frame.bracketMenu then
+    return
+  end
+  local menu = frame.bracketMenu
+  local choices = BracketChoices(which)
+  local anchor = which == "recent" and frame.recentBracketButton or frame.ladderBracketButton
+  menu.which = which
+  if anchor and menu.ClearAllPoints then
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -2)
+  end
+  menu:SetHeight(8 + (#choices * 24))
+  for i = 1, #menu.buttons do
+    local button = menu.buttons[i]
+    local value = choices[i]
+    if value ~= nil then
+      button.choice = value
+      button:SetText(ns.BracketMenuLabel and ns.BracketMenuLabel(value) or tostring(value))
+      button:Show()
+      local selected = CurrentBracketChoice(which) == value
+      if button.label then
+        if selected then
+          ColorLabel(button.label, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+        else
+          ColorLabel(button.label, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+        end
+      end
+    else
+      button:Hide()
+    end
+  end
+  menu:Show()
+end
+
+local function ToggleBracketMenu(frame, which)
+  if frame and frame.bracketMenu and frame.bracketMenu:IsShown() and frame.bracketMenu.which == which then
+    CloseBracketMenu(frame)
+    return
+  end
+  OpenBracketMenu(frame, which)
+end
+
+BuildBracketFilters = function(frame)
+  if frame.ladderBracketButton then
+    return
+  end
+  frame.ladderBracketButton = MakeButton(frame, "Level 60 (you)", 128, 22, false)
+  frame.ladderBracketButton:SetPoint("TOPRIGHT", frame.header, "TOPRIGHT", 0, -(ZONE_H + 6))
+  frame.ladderBracketButton:SetScript("OnClick", function()
+    ToggleBracketMenu(frame, "ladder")
+  end)
+  frame.ladderBracketButton:Hide()
+
+  frame.recentBracketButton = MakeButton(frame, "Level 60 (you)", 128, 22, false)
+  frame.recentBracketButton:SetPoint("TOPRIGHT", frame.header, "TOPRIGHT", 0, -(ZONE_H + 6))
+  frame.recentBracketButton:SetScript("OnClick", function()
+    ToggleBracketMenu(frame, "recent")
+  end)
+  frame.recentBracketButton:Hide()
+
+  local menu = CreateFrame("Frame", "DuelBookBracketMenu", frame)
+  menu:SetWidth(140)
+  menu:SetHeight(152)
+  menu:SetFrameStrata("DIALOG")
+  if menu.SetFrameLevel and frame.GetFrameLevel then
+    menu:SetFrameLevel((frame:GetFrameLevel() or 1) + 20)
+  end
+  if menu.CreateTexture then
+    menu._chamfer = BUTTON_CUT
+    ApplyChamfer(menu, BUTTON_CUT, { C_CARD[1], C_CARD[2], C_CARD[3], 0.98 }, C_LINE, "Button-Fill", "Button-Edge")
+  end
+  menu.buttons = {}
+  for i = 1, 7 do
+    local button = MakeButton(menu, "", 128, 20, false)
+    button:SetPoint("TOP", menu, "TOP", 0, -4 - ((i - 1) * 24))
+    button:SetScript("OnClick", function(self)
+      ApplyBracketChoice(menu.which or "ladder", self.choice)
+    end)
+    button:Hide()
+    menu.buttons[i] = button
+  end
+  menu:Hide()
+  frame.bracketMenu = menu
+end
+
+RefreshBracketFilters = function(frame)
+  if not frame then
+    return
+  end
+  if frame.ladderBracketButton then
+    if currentTab == "ladder" then
+      frame.ladderBracketButton:SetText(ns.BracketMenuLabel(ns.GetLadderBracket()))
+      frame.ladderBracketButton:Show()
+    else
+      frame.ladderBracketButton:Hide()
+    end
+  end
+  if frame.recentBracketButton then
+    if currentTab == "recent" then
+      frame.recentBracketButton:SetText(ns.BracketMenuLabel(ns.GetRecentBracket()))
+      frame.recentBracketButton:Show()
+    else
+      frame.recentBracketButton:Hide()
+    end
+  end
+  if frame.bracketMenu and frame.bracketMenu:IsShown() then
+    local which = frame.bracketMenu.which
+    if (which == "ladder" and currentTab ~= "ladder") or (which == "recent" and currentTab ~= "recent") then
+      CloseBracketMenu(frame)
+    end
+  end
 end
 
 function ns.InitUI()
@@ -2565,11 +2902,12 @@ function ns.InitUI()
   frame.infoBody:SetText("Latest duel: none yet.")
   ColorLabel(frame.infoBody, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
 
-  frame.ladderPrimary = MakeButton(frame, "Open Rated", L.WINDOW_W - (L.PAD * 2), L.PRIMARY_H, true)
+  frame.ladderPrimary = MakeButton(frame, "Open Ranked", L.WINDOW_W - (L.PAD * 2), L.PRIMARY_H, true)
   frame.ladderPrimary:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.NAV_H + L.PAD)
   frame.ladderPrimary:SetScript("OnClick", function()
     SelectTab("rated")
   end)
+  frame.ladderPrimary:Hide()
 
   frame.ratedText = MakeLabel(frame, Font("header"), 13)
   frame.ratedText:SetPoint("CENTER", frame, "CENTER", 0, 10)
@@ -2584,9 +2922,9 @@ function ns.InitUI()
   frame.champCard = MakePanel(frame.ratedPanel, L.C_CARD[1], L.C_CARD[2], L.C_CARD[3], 1)
   frame.champCard:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, 0)
   frame.champCard:SetWidth(L.WINDOW_W - (L.PAD * 2))
-  frame.champCard:SetHeight(72)
+  frame.champCard:SetHeight(106)
   frame.champCard._layoutW = L.WINDOW_W - (L.PAD * 2)
-  frame.champCard._layoutH = 72
+  frame.champCard._layoutH = 106
   if frame.champCard.CreateTexture then
     frame.champRule = frame.champCard:CreateTexture(nil, "ARTWORK")
     frame.champRule:SetPoint("BOTTOMLEFT", frame.champCard, "BOTTOMLEFT", 0, 0)
@@ -2596,15 +2934,25 @@ function ns.InitUI()
   end
   frame.champTitle = MakeLabel(frame.champCard, Font("header"), 13)
   frame.champTitle:SetPoint("TOPLEFT", frame.champCard, "TOPLEFT", 12, -12)
-  frame.champTitle:SetText("Rated Championship")
+  frame.champTitle:SetText("Ranked Weekly")
   ColorLabel(frame.champTitle, L.C_ACCENT[1], L.C_ACCENT[2], L.C_ACCENT[3])
   frame.champBody = MakeLabel(frame.champCard, Font("cell"), 12)
   frame.champBody:SetPoint("TOPLEFT", frame.champCard, "TOPLEFT", 12, -34)
   if frame.champBody.SetWidth then
     frame.champBody:SetWidth(L.WINDOW_W - (L.PAD * 2) - 24)
   end
-  frame.champBody:SetText("Rated Championship — run by moderators. Next event: to be announced.")
+  if frame.champBody.SetWordWrap then
+    frame.champBody:SetWordWrap(true)
+  end
+  frame.champBody:SetText("Ranked Weekly — Season 1 coming soon. Moderated weekly battles for the top spot.")
   ColorLabel(frame.champBody, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
+  frame.champNote = MakeLabel(frame.champCard, Font("muted"), 11)
+  frame.champNote:SetPoint("TOPLEFT", frame.champCard, "TOPLEFT", 12, -70)
+  if frame.champNote.SetWidth then
+    frame.champNote:SetWidth(L.WINDOW_W - (L.PAD * 2) - 24)
+  end
+  frame.champNote:SetText("Level 60 only. The rated ladder is below.")
+  ColorLabel(frame.champNote, L.C_MUTED[1], L.C_MUTED[2], L.C_MUTED[3])
   frame.champCard:Hide()
 
   frame.statusStrip = MakeLabel(frame.ratedPanel, Font("muted"), 11)
@@ -2805,7 +3153,7 @@ function ns.InitUI()
   frame.navBar:SetHeight(L.NAV_H)
   frame.navBar._layoutH = L.NAV_H
 
-  local tabW = math.floor((L.WINDOW_W - 8) / 4)
+  local tabW = math.floor((L.WINDOW_W - 8) / 5)
   frame.tabLadder = MakeTab(frame.navBar, "Ladder", {
     "Interface\\Icons\\Achievement_Arena_2v2_7",
     "Interface\\Icons\\Ability_DualWield",
@@ -2816,7 +3164,7 @@ function ns.InitUI()
     SelectTab("ladder")
   end)
 
-  frame.tabRated = MakeTab(frame.navBar, "Rated", {
+  frame.tabRated = MakeTab(frame.navBar, "Ranked", {
     "Interface\\Icons\\Achievement_Arena_3v3_5",
     "Interface\\Icons\\INV_Misc_Trophy_01",
     "Interface\\Icons\\INV_Jewelry_Talisman_06",
@@ -2826,12 +3174,22 @@ function ns.InitUI()
     SelectTab("rated")
   end)
 
+  frame.tabLeagues = MakeTab(frame.navBar, "Leagues", {
+    "Interface\\Icons\\INV_Misc_Note_05",
+    "Interface\\Icons\\INV_Scroll_03",
+    "Interface\\Icons\\INV_Misc_Book_09",
+  }, tabW)
+  frame.tabLeagues:SetPoint("LEFT", frame.tabRated, "RIGHT", 0, 0)
+  frame.tabLeagues:SetScript("OnClick", function()
+    SelectTab("leagues")
+  end)
+
   frame.tabRecent = MakeTab(frame.navBar, "Recent", {
     "Interface\\Icons\\INV_Misc_Note_01",
     "Interface\\Icons\\INV_Scroll_03",
     "Interface\\Icons\\INV_Misc_Book_09",
   }, tabW)
-  frame.tabRecent:SetPoint("LEFT", frame.tabRated, "RIGHT", 0, 0)
+  frame.tabRecent:SetPoint("LEFT", frame.tabLeagues, "RIGHT", 0, 0)
   frame.tabRecent:SetScript("OnClick", function()
     SelectTab("recent")
   end)
@@ -2877,7 +3235,9 @@ function ns.InitUI()
 
   ns.mainFrame = frame
   uiReady = true
+  BuildBracketFilters(frame)
   BuildDecorations(frame)
+  ns.ApplyFactionTheme()
   if frame.settingsButton and frame.settingsButton.SetFrameLevel and frame.GetFrameLevel then
     local base = frame:GetFrameLevel() or 1
     frame.settingsButton:SetFrameLevel(base + 10)
@@ -2947,7 +3307,7 @@ function ns.ShowChallengePopup(fromName, rating, challengeId)
   end
   local popup = ns.challengePopup or InitChallengePopup()
   pendingPopupId = challengeId
-  popup.body:SetText(tostring(fromName) .. " (rated " .. tostring(rating or 1000) .. ") challenged you.")
+  popup.body:SetText(tostring(fromName) .. " (rated " .. tostring(rating or ns.RATED_START or 1500) .. ") challenged you.")
   popup:Show()
 end
 
@@ -2963,7 +3323,7 @@ function ns.GetPendingChallengePopupId()
 end
 
 function ns.ShowRatedReady(opponent, rating)
-  ns.Notify("Ready: " .. tostring(opponent) .. " rated " .. tostring(rating or 1000) .. ". Start the in-game duel.", "info")
+  ns.Notify("Ready: " .. tostring(opponent) .. " rated " .. tostring(rating or ns.RATED_START or 1500) .. ". Start the in-game duel.", "info")
 end
 
 function ns.RatedPrimaryAction()
@@ -3017,6 +3377,9 @@ function ns.ToggleMainWindow()
   if frame:IsShown() then
     frame:Hide()
   else
+    if ns.ResetBracketFiltersToPlayer then
+      ns.ResetBracketFiltersToPlayer()
+    end
     RestoreWindowPosition(frame)
     ns.RefreshUI()
     frame:Show()

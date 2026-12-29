@@ -419,10 +419,11 @@ function ns.ResolvePendingDuels()
     end
 
     if winnerLevel and loserLevel then
-      if winnerLevel == ns.REQUIRED_LEVEL and loserLevel == ns.REQUIRED_LEVEL then
+      local bracket, reason = ns.SameBracket(winnerLevel, loserLevel)
+      if bracket then
         ns.ConsiderDuel(pending.winner, pending.loser, pending.outcome, winnerLevel, loserLevel, "pending", "pending", false)
       else
-        local reason = "not level 60"
+        reason = reason or "different brackets"
         ns.RecordIgnoredDuel(pending.winner, pending.loser, pending.outcome, reason)
         ns.Notify("Ignored a duel (" .. pending.winner .. " vs " .. pending.loser .. "). " .. reason
           .. " (saw " .. pending.winner .. " " .. winnerLevel .. ", " .. pending.loser .. " " .. loserLevel .. ")", "warn")

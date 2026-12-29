@@ -1,6 +1,6 @@
 -- DuelBook Capture.lua
--- Step 2: listen for duel results, keep only level-60 vs level-60 fights,
--- and save winner, loser, outcome, time, and both levels on this client.
+-- Step 2: listen for duel results, keep same-bracket fights,
+-- and save winner, loser, outcome, time, both levels, and the bracket.
 --
 -- Result lines are NOT hardcoded English. Patterns are built from the
 -- client's own global strings so a different language still works.
@@ -460,7 +460,8 @@ function ns.RememberWhoLevel(name, level)
 end
 
 -- Decide whether a parsed duel may be saved.
--- Both levels must be known and both must be 60. Unknown level = do not count.
+-- Both levels must be known and both must fall in the same bracket.
+-- Below 10 is never counted. Unknown level = do not count.
 function ns.EvaluateDuel(winner, loser, outcome, winnerLevel, loserLevel, winnerHow, loserHow)
   if not winner or not loser then
     return false, "could not read both names from the result line"
@@ -474,13 +475,14 @@ function ns.EvaluateDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
   if not loserLevel then
     return false, "could not determine " .. loser .. "'s level (" .. tostring(loserHow) .. ")"
   end
-  if winnerLevel ~= ns.REQUIRED_LEVEL or loserLevel ~= ns.REQUIRED_LEVEL then
-    return false, "not level 60"
+  local bracket, reason = ns.SameBracket(winnerLevel, loserLevel)
+  if not bracket then
+    return false, reason or "different brackets"
   end
   if outcome ~= "knockout" and outcome ~= "fled" then
     return false, "unknown outcome type"
   end
-  return true, "ok"
+  return true, "ok", bracket
 end
 
 -- Save one counted duel into DuelBookDB.duels.
@@ -497,7 +499,7 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
   winner = ns.NormalizeName(winner)
   loser = ns.NormalizeName(loser)
 
-  local ok, reason = ns.EvaluateDuel(winner, loser, outcome, winnerLevel, loserLevel, winnerHow, loserHow)
+  local ok, reason, bracket = ns.EvaluateDuel(winner, loser, outcome, winnerLevel, loserLevel, winnerHow, loserHow)
   if not ok then
     RememberSkip(reason, winner, loser, outcome)
     return false
@@ -545,6 +547,7 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
     timeSource = source,
     winnerLevel = winnerLevel,
     loserLevel = loserLevel,
+    bracket = bracket,
     -- isTest marks a fake /duelbook testduel row. Those never change ratings.
     isTest = isTest and true or false,
     -- While the test season flag is on, every saved duel is stamped as test.
@@ -574,7 +577,8 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
   if record.isTest then
     tag = " [TEST]"
   end
-  ns.Notify("Counted" .. tag .. " " .. outcome .. ": " .. winner .. " (" .. winnerLevel .. ") beat " .. loser .. " (" .. loserLevel .. ").", "duel")
+  local bracketLabel = ns.BracketLabel and ns.BracketLabel(bracket) or tostring(bracket)
+  ns.Notify("Counted" .. tag .. " " .. outcome .. ": " .. winner .. " (" .. winnerLevel .. ") beat " .. loser .. " (" .. loserLevel .. ") in " .. bracketLabel .. ".", "duel")
   ns.Notify("Saved as duel #" .. tostring(#ns.db.duels) .. " at " .. ns.FormatTime(stamp) .. ".", "duel")
   return true
 end
@@ -599,14 +603,25 @@ function ns.OnSystemChat(text)
   local winnerLevel, winnerHow = ns.LookupLevel(winner)
   local loserLevel, loserHow = ns.LookupLevel(loser)
 
-  -- A known level that is not 60 cannot become valid later. Ignore now.
-  if (winnerLevel and winnerLevel ~= ns.REQUIRED_LEVEL)
-    or (loserLevel and loserLevel ~= ns.REQUIRED_LEVEL) then
+  -- A known level below 10 cannot become valid later. Ignore now.
+  -- Two known levels in different brackets are also ignored now.
+  if (winnerLevel and not ns.BracketForLevel(winnerLevel))
+    or (loserLevel and not ns.BracketForLevel(loserLevel)) then
     if ns.RecordIgnoredDuel then
-      ns.RecordIgnoredDuel(winner, loser, outcome, "not level 60")
+      ns.RecordIgnoredDuel(winner, loser, outcome, "below level 10")
     end
     ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winnerHow, loserHow, false)
     return
+  end
+  if winnerLevel and loserLevel then
+    local same, why = ns.SameBracket(winnerLevel, loserLevel)
+    if not same then
+      if ns.RecordIgnoredDuel then
+        ns.RecordIgnoredDuel(winner, loser, outcome, why or "different brackets")
+      end
+      ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winnerHow, loserHow, false)
+      return
+    end
   end
 
   -- If a level is still unknown, wait instead of throwing the duel away.
@@ -625,6 +640,7 @@ end
 -- Insert a fake duel so step 2 can be tested without a second player.
 -- testduel           -> 60/60 knockout, marked TEST
 -- testduel fled      -> 60/60 fled, marked TEST
+-- testduel 25        -> 25/25 knockout in 20-29, marked TEST, never counted
 -- testduel under60   -> 60 vs 42, must be ignored
 function ns.InsertTestDuel(kind)
   kind = string.lower(kind or "")
@@ -644,51 +660,87 @@ function ns.InsertTestDuel(kind)
     ns.ConsiderDuel("Test Sixty", "Test Lowbie", "knockout", 60, 42, "testduel", "testduel", true)
     return
   end
+  local level = tonumber(kind)
+  if level then
+    if not ns.BracketForLevel(level) then
+      ns.Print("Test level must be 10 or higher.")
+      return
+    end
+    ns.ConsiderDuel("Test Winner", "Test Loser", "knockout", level, level, "testduel", "testduel", true)
+    return
+  end
 
-  ns.Print("Usage: /duelbook testduel    or    testduel fled    or    testduel under60")
+  ns.Print("Usage: /duelbook testduel    or    testduel fled    or    testduel 25    or    testduel under60")
 end
 
--- Print the newest saved duels. Default is the last 10.
+-- Print the newest saved duels. Default is the last 10 in the player's own bracket.
+-- /duelbook list 20 keeps only the 20-29 bracket. /duelbook list all shows every bracket.
 function ns.ListRecentDuels(rest)
   if not ns.db then
     ns.InitDB()
   end
+  rest = rest or ""
+  rest = string.gsub(rest, "^%s+", "")
+  rest = string.gsub(rest, "%s+$", "")
+
+  local bracket
+  if rest == "" then
+    bracket = ns.PlayerBracket and ns.PlayerBracket() or 60
+  elseif string.lower(rest) == "all" then
+    bracket = nil
+  else
+    bracket = ns.ParseBracketArg and ns.ParseBracketArg(rest) or nil
+    if not bracket then
+      ns.Print("Usage: /duelbook list    or    /duelbook list 20")
+      return
+    end
+  end
+
   local duels = ns.db.duels or {}
-  local total = #duels
+  local matched = {}
+  for i = 1, #duels do
+    local d = duels[i]
+    local duelBracket = (ns.DuelBracket and ns.DuelBracket(d)) or tonumber(d and d.bracket) or 60
+    if not bracket or duelBracket == bracket then
+      matched[#matched + 1] = { index = i, duel = d }
+    end
+  end
+  local total = #matched
   if total == 0 then
-    ns.Print("No duels saved yet.")
+    if bracket then
+      ns.Print("No duels saved in " .. ns.BracketLabel(bracket) .. ".")
+    else
+      ns.Print("No duels saved yet.")
+    end
     return
   end
 
-  local want = tonumber(rest) or 10
-  if want < 1 then
-    want = 1
-  end
-  if want > 50 then
-    want = 50
-  end
-
+  local want = 10
   local first = total - want + 1
   if first < 1 then
     first = 1
   end
 
-  ns.Print("Saved duels " .. first .. "-" .. total .. " of " .. total .. ":")
+  local label = bracket and (" in " .. ns.BracketLabel(bracket)) or ""
+  ns.Print("Saved duels " .. first .. "-" .. total .. " of " .. total .. label .. ":")
   for i = first, total do
-    local d = duels[i]
+    local row = matched[i]
+    local d = row.duel
     local tag = ""
     if d.isTest then
       tag = " [TEST]"
     end
+    local duelBracket = (ns.DuelBracket and ns.DuelBracket(d)) or d.bracket or 60
     ns.Print(string.format(
-      "  #%d%s %s: %s (%s) beat %s (%s) at %s",
-      i,
+      "  #%d%s %s: %s (%s) beat %s (%s) [%s] at %s",
+      row.index,
       tag,
       tostring(d.outcome),
       tostring(d.winner),
       tostring(d.winnerLevel),
       tostring(d.loser),
       tostring(d.loserLevel),
+      ns.BracketLabel(duelBracket),
       ns.FormatTime(d.serverTime)
     ))
   end
@@ -832,13 +884,17 @@ function ns.InitCapture()
   function ns.HandleCaptureEvent(event, arg1)
     if event == "CHAT_MSG_SYSTEM" then
       ns.OnSystemChat(arg1)
+    elseif event == "PLAYER_LEVEL_UP" then
+      ns.RememberVisibleUnits()
+      if ns.OnPlayerLevelUp then
+        ns.OnPlayerLevelUp()
+      end
     elseif event == "PLAYER_TARGET_CHANGED"
       or event == "UPDATE_MOUSEOVER_UNIT"
       or event == "PLAYER_FOCUS_CHANGED"
       or event == "GROUP_ROSTER_UPDATE"
       or event == "PARTY_MEMBERS_CHANGED"
       or event == "RAID_ROSTER_UPDATE"
-      or event == "PLAYER_LEVEL_UP"
       or event == "DUEL_FINISHED" then
       ns.RememberVisibleUnits()
     elseif event == "NAME_PLATE_UNIT_ADDED" then

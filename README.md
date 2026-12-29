@@ -1,29 +1,34 @@
 # DuelBook
 
-Level-60 duel tracker and rated ladder for World of Warcraft: Forever.
+Level-bracket public duel tracker for World of Warcraft: Forever.
 
-![DuelBook 0.7.1 window mock: Public Ladder with shoulder armour](docs/images/ui-0.7.1-mock.png)
+<p>
+  <img src="docs/images/ui-0.7.2-horde.png" alt="DuelBook 0.7.2 Horde Public Ladder" width="48%">
+  <img src="docs/images/ui-0.7.2-alliance.png" alt="DuelBook 0.7.2 Alliance Public Ladder" width="48%">
+</p>
 
 ![Interface 16001](https://img.shields.io/badge/Interface-16001-blue)
 ![Lua 5.1](https://img.shields.io/badge/Lua-5.1-blue)
 
-DuelBook records nearby level-60 duels and keeps a public Elo ladder. Rated play is moving to moderator-run championships. Data stays on the player's computer and is shared peer-to-peer with other DuelBook users.
+DuelBook records nearby same-bracket duels and keeps an all-time public Elo ladder for each level bracket. Ranked Weekly and Leagues are coming soon. Data stays on the player's computer and is shared peer-to-peer with other DuelBook users.
 
-Current version: **0.7.1**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
+Current version: **0.7.2**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ## Features
 
 - Captures duel results from the client's own global strings, so the matcher follows the client's language.
-- Counts a duel only when both players are confirmed level 60.
-- Public Elo ladder (start 1000, K-factor 32).
-- Rated tab with the rated ladder. Open sign-up is off. Rated play is moving to moderator-run championships, coming soon.
+- Counts a public duel only when both levels are known and fall in the same bracket: 10-19, 20-29, 30-39, 40-49, 50-59, or 60. Below 10 never counts.
+- Public Elo ladders per bracket. Ladder and Recent open on the player's own bracket.
+- Elo starts at 1500. K is 40 for the first 19 counted games, then 24, or 16 from 2200. Provisional ratings show a muted `?`.
+- Only the first 3 counted public duels per pair per server day change ratings.
+- Ranked and Leagues tabs are visible, greyed, and marked Soon.
 - Peer-to-peer sharing over addon messages, with a hidden custom channel as fallback.
 - Version check: a newer DuelBook on another client notifies once per session.
-- Live main window with Ladder, Rated, Recent, and Notifications tabs.
+- Live main window with Ladder, Ranked, Leagues, Recent, and Notifications tabs.
 - Notifications tab for addon notices, with an unread badge. Chat stays for slash-command answers.
 - Options window for scale, lock, opacity, alerts, sharing, bugs, and about.
 - In-game bug capture, a red dot on the options cog, and a copy-to-issue export.
-- Faction theming and original armour decorations on the main window.
+- Horde and Alliance faction themes with matching pauldron art. Neutral uses gold/bronze and no pauldrons.
 - Round minimap button: left-click toggles the window, right-click opens Options.
 - Key binding to toggle the window.
 - Test season: ratings shown now reset at the full release.
@@ -36,8 +41,8 @@ Current version: **0.7.1**. See [CHANGELOG.md](CHANGELOG.md) for the full histor
 ```
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/DuelBook.toc
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/Minimap.lua
-World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Pauldron-Left.tga
-World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Pauldron-Right.tga
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Horde-Pauldron-Left.tga
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Alliance-Pauldron-Left.tga
 ```
 
 3. Restart the client after the first install, and whenever a new file is added. Later Lua edits need `/reload`.
@@ -55,19 +60,20 @@ From this repository, the drop-in folder is `DuelBook/` at the top level. The `M
 | `/duelbook` or `/duelbook help` | Show the command list |
 | `/duelbook show` | Open or close the main window |
 | `/duelbook options` or `/duelbook config` | Open the Options window |
-| `/duelbook rated` | Open the Rated tab |
+| `/duelbook rated` | Ranked Weekly is coming soon |
 | `/duelbook notifications` | Open the Notifications tab |
 | `/duelbook minimap` | Show or hide the minimap button |
-| `/duelbook signup` | Rated sign-up is handled by moderators (coming soon) |
-| `/duelbook withdraw` | Rated sign-up is handled by moderators (coming soon) |
-| `/duelbook match` | Rated sign-up is handled by moderators (coming soon) |
-| `/duelbook ratings` | Print the public ladder in chat |
-| `/duelbook list` | Show recent saved duels |
+| `/duelbook signup` | Ranked Weekly is coming soon |
+| `/duelbook withdraw` | Ranked Weekly is coming soon |
+| `/duelbook match` | Ranked Weekly is coming soon |
+| `/duelbook ratings` | Print the selected public ladder in chat |
+| `/duelbook list` | Show recent duels in your own bracket |
+| `/duelbook list 20` | Show recent duels in the 20-29 bracket |
 | `/duelbook skips` | Show recently ignored duels |
 | `/duelbook pending` | Show duels waiting for a level |
 | `/duelbook scale <0.7 to 1.3>` | Resize the window |
 | `/duelbook share on` or `off` | Turn sharing on or off |
-| `/duelbook resettime HH:MM` | Rated sign-up is handled by moderators (coming soon) |
+| `/duelbook resettime HH:MM` | Ranked Weekly is coming soon |
 | `/duelbook bug [text]` | Open the bug report dialog, or save text and open the copy box |
 | `/duelbook bugs` | List captured issues |
 | `/duelbook bugs clear confirm` | Clear captured issues and player reports |
@@ -80,6 +86,7 @@ From this repository, the drop-in folder is `DuelBook/` at the top level. The `M
 | `/duelbook hear <line>` | Run one system-chat line through capture |
 | `/duelbook testduel` | Save a fake 60/60 knockout, marked TEST |
 | `/duelbook testduel fled` | Save a fake fled result, marked TEST |
+| `/duelbook testduel 25` | Save a fake duel in the 20-29 bracket, marked TEST |
 | `/duelbook testduel under60` | Offer a fake duel that must be ignored |
 | `/duelbook cleartest` | Delete only the TEST duels |
 | `/duelbook rebuildratings` | Rebuild public ratings from saved real duels |
@@ -99,38 +106,38 @@ Load order is set in `DuelBook/DuelBook.toc`. `Bindings.xml` is loaded by the cl
 | `Core.lua` | Starts the addon, SavedVariables, schema migration, slash commands, and the event log |
 | `Bugs.lua` | Captures DuelBook errors and player reports, and builds the Markdown export |
 | `Levels.lua` | Learns levels from visible units, cache, and a quiet `/who` queue |
-| `Rating.lua` | Public Elo math, rebuild, and the public ladder |
-| `Capture.lua` | Parses duel result lines and applies the level-60 gate |
-| `Comm.lua` | Peer-to-peer sharing of levels, duels, sign-ups, and match messages |
-| `Rated.lua` | Rated ladder and championship card. Open queue code stays in place, currently off |
-| `Match.lua` | Rated pairing helpers. Open-queue matchmaking is currently off |
-| `UI.lua` | Main window, Notifications tab, armour decorations, and live refresh |
+| `Rating.lua` | Public Elo math, rebuild, and the per-bracket public ladders |
+| `Capture.lua` | Parses duel result lines and applies the same-bracket gate |
+| `Comm.lua` | Peer-to-peer sharing of levels, duels, and version checks |
+| `Rated.lua` | Ranked Weekly helpers. The Ranked tab stays locked |
+| `Match.lua` | Ranked pairing helpers. Open-queue matchmaking is currently off |
+| `UI.lua` | Main window, bracket filters, Notifications tab, faction theme, and live refresh |
 | `Minimap.lua` | Round minimap button, drag, tooltip, and unread badge |
 | `Options.lua` | Options window, report dialog, and copy box |
 | `CommTest.lua` | `/duelbook commtest` transport check |
 | `Bindings.xml` | Key binding that toggles the window |
-| `Media/*.tga` | Pauldron art and chamfered corner pieces |
+| `Media/*.tga` | Horde and Alliance pauldron art, plus chamfered corner pieces |
 
 Data flow:
 
 1. **Capture** reads a nearby duel result from system chat.
-2. **Levels** confirms both players are 60, waiting up to 5 minutes if a level is still unknown.
-3. **Rating** updates public Elo for a counted public duel.
-4. **Rated / Match** keep the rated ladder. Open sign-up and matchmaking are off until moderator-run championships.
+2. **Levels** confirms both players' levels, waiting up to 5 minutes if a level is still unknown.
+3. **Rating** updates that bracket's public Elo when both players share a bracket.
+4. **Rated / Match** keep Ranked Weekly locked until Season 1.
 5. **Comm** shares reports with other DuelBook users and checks peer versions.
 6. **Bugs** records DuelBook errors and player reports.
 7. **UI / Minimap / Options** redraw the ladder, notifications, minimap button, and settings.
 
-Saved data lives in `DuelBookDB`. `schemaVersion` is currently **7**. On load, missing keys are filled in and older ratings are copied forward. Existing rows are kept. Captured issues live in `DuelBookDB.bugs`. Notices live in `DuelBookDB.notifications`.
+Saved data lives in `DuelBookDB`. `schemaVersion` is currently **9**. On load, missing keys are filled in and older ratings are copied forward. Existing rows are kept. Captured issues live in `DuelBookDB.bugs`. Notices live in `DuelBookDB.notifications`.
 
-While `TEST_SEASON` is true in `Core.lua`, real captured public duels update `publicElo.alpha` only, and confirmed rated duels update `ratedElo.alpha` only. Fake testduel rows change no ratings.
+While `TEST_SEASON` is true in `Core.lua`, real captured public duels update the test-season ladder for their bracket only. Fake testduel rows change no ratings.
 
 ## Design principles
 
 - No trade or gold handling. No wagering. Ratings are never tied to gold.
 - No donation prompts in game.
 - Written for Lua 5.1. Newer or optional game APIs are guarded.
-- Checked with luacheck and the offline Lua 5.1 tests in `tools/`. From the repo root: `luacheck DuelBook tools` and `lua5.1 tools/test_step9.lua`.
+- Checked with luacheck and the offline Lua 5.1 tests in `tools/`. From the repo root: `luacheck DuelBook tools` and `lua5.1 tools/test_step10.lua`.
 
 ## Reporting bugs
 
@@ -156,11 +163,12 @@ Feature ideas can go in a [feature request](https://github.com/McwigglesGIT/Duel
 
 ## Roadmap
 
-- **0.8.0:** Rated Weekly, moderator-run championships that feed the rated ladder.
-- **0.9.0:** player-created Challenges, separate from public and rated ratings.
+- **Public:** available now. All-time ladders split by level bracket.
+- **Ranked Weekly:** coming soon. Moderator-run level-60 system, locked until Season 1.
+- **Leagues:** coming soon. Private, user-created brackets that never change ratings.
 - Full release: turn the test season off. Test-season ratings reset; the release ladder starts empty.
 
-Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/). The window without shoulders is in [`docs/images/ui-0.7.1-mock-noshoulders.png`](docs/images/ui-0.7.1-mock-noshoulders.png). Earlier mocks stay in [`docs/images/`](docs/images/).
+Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/). Earlier mocks stay in [`docs/images/`](docs/images/).
 
 ## Status
 
