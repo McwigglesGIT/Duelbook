@@ -31,7 +31,7 @@ Current version: **0.7.5**. See [CHANGELOG.md](CHANGELOG.md) for the full histor
 - Options window for scale, lock, opacity, alerts, sharing, bugs, and about.
 - `/duelbook selftest` runs in-game checks for saved data, the window, tabs, Elo, sharing, toasts, and sounds, then prints a pass/fail summary.
 - Win and loss toasts with the DuelBook wordmark, the result, and the rating change. Drag to move, click to open the Ladder. Options can hide the banner or its sound.
-- Victory and Defeat sound pickers. Both default to `DuelBook Announcer`. Until recorded lines are added, those files play the synthesized Classic clips, with fallback to Classic, a built-in sound, then silence.
+- Victory and Defeat sound pickers. Both default to `DuelBook Announcer`, which plays the author's recorded voice lines. If a file will not play, DuelBook falls back to Classic, a built-in sound, then silence.
 - `Count only witnessed duels` is off during the test season and turns on at the official release.
 - Save-safety notice if the previous session did not log out cleanly. Saved duels are capped at 3000; older rows fold into the rating base.
 - In-game bug capture, a red dot on the options cog, and a copy-to-issue export.
@@ -131,7 +131,7 @@ Load order is set in `DuelBook/DuelBook.toc`. `Bindings.xml` is loaded by the cl
 | `CommTest.lua` | `/duelbook commtest` transport check |
 | `Bindings.xml` | Key binding that toggles the window |
 | `Media/*.tga` | Horde and Alliance pauldron art, plus chamfered corner pieces |
-| `Media/*.ogg` | Victory and Defeat clips, including placeholder Announcer files |
+| `Media/*.ogg` | Victory and Defeat clips, including the recorded Announcer voice lines |
 
 Data flow:
 

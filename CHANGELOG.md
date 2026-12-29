@@ -11,6 +11,7 @@ DuelBook is in an alpha test season. Ratings shown now reset at the full release
 - `/duelbook selftest` checks saved data, the window, tabs, brackets, options, minimap, notifications, Elo, duel parse, sharing, toast, and sounds. It does not change real duels or ratings.
 - Win and loss toasts with the DuelBook wordmark, the result, and the rating change. Options can hide the banner or its sound.
 - Victory and Defeat sound pickers. Both default to `DuelBook Announcer`. Until recorded lines are added, those files play the synthesized Classic clips.
+- Announcer sounds now use the author's recorded voice lines.
 - `Count only witnessed duels` option. It is off during the test season and turns on at the official release.
 - Save-safety notice if the previous session did not log out cleanly.
 
