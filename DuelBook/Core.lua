@@ -7,6 +7,7 @@
 -- Step 6: event log, rated sign-up, challenges, and rated Elo.
 -- Step 7: automatic matchmaking, match acks, and the 0.6.0 window polish.
 -- Step 7b: 0.6.1 visual redesign of the main window.
+-- Step 8: options window, bug capture, and 0.7.0.
 --
 -- This file does not move gold or open a trade window.
 
@@ -16,9 +17,9 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.6.1"
-ns.VERSION = "0.6.1"
-ns.SCHEMA_VERSION = 5
+ns.ADDON_VERSION = "0.7.0"
+ns.VERSION = "0.7.0"
+ns.SCHEMA_VERSION = 6
 ns.EVENT_LOG_MAX = 200
 ns.REQUIRED_LEVEL = 60
 
@@ -55,6 +56,23 @@ local DEFAULTS = {
     -- Daily rated reset, server time. Default 18:00.
     ratedResetHour = 18,
     ratedResetMinute = 0,
+    -- 0.7.0 options. Missing keys are filled in without wiping saved choices.
+    windowLocked = false,
+    windowOpacity = 0.98,
+    minimapShown = true,
+    soundOnMatch = true,
+    flashOnMatch = true,
+    chatVerbosity = "normal",
+    -- PvP armour on the main window. auto follows UnitFactionGroup.
+    showArmour = true,
+    factionTheme = "auto",
+  },
+  -- Captured errors and player bug reports. See Bugs.lua.
+  bugs = {
+    schema = 1,
+    nextId = 1,
+    list = {},
+    reports = {},
   },
   -- Capped ring buffer of rated events and handler errors.
   eventLog = {},
@@ -155,7 +173,20 @@ function ns.SafeCall(fn, ...)
 end
 
 -- Print one line to the default chat window.
-function ns.Print(text)
+-- level is "always", "normal", or "verbose".
+-- quiet hides normal lines. verbose also shows extra lines.
+function ns.Print(text, level)
+  level = level or "always"
+  local verbosity = "normal"
+  if ns.db and ns.db.settings and type(ns.db.settings.chatVerbosity) == "string" then
+    verbosity = ns.db.settings.chatVerbosity
+  end
+  if verbosity == "quiet" and level ~= "always" then
+    return
+  end
+  if level == "verbose" and verbosity ~= "verbose" then
+    return
+  end
   local line = PREFIX .. tostring(text)
   if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
     DEFAULT_CHAT_FRAME:AddMessage(line)
@@ -188,6 +219,10 @@ function ns.LogEvent(kind, text)
   while #ns.db.eventLog > (ns.EVENT_LOG_MAX or 200) do
     table.remove(ns.db.eventLog, 1)
   end
+  -- Internal sanity warnings are also stored as bug records. Chat stays quiet.
+  if (kind == "warn" or kind == "sanity") and ns.CaptureBug then
+    ns.CaptureBug(tostring(text or "sanity warning"), "sanity", "sanity")
+  end
 end
 
 -- Run a handler safely. Errors go to the event log and never become a Lua popup
@@ -200,6 +235,9 @@ function ns.SafeHandler(name, fn, ...)
   if not ok then
     ns.LogEvent("error", tostring(name) .. ": " .. tostring(result))
     ns.Debug("Handler error in " .. tostring(name) .. ": " .. tostring(result))
+    if ns.CaptureBug then
+      ns.CaptureBug(tostring(result), name, "handler")
+    end
     return false
   end
   if result == nil then
@@ -367,6 +405,43 @@ function ns.MigrateDB()
   if ns.db.settings.windowScale == nil then
     ns.db.settings.windowScale = 1
   end
+  if ns.db.settings.windowLocked == nil then
+    ns.db.settings.windowLocked = false
+  end
+  if ns.db.settings.windowOpacity == nil then
+    ns.db.settings.windowOpacity = 0.98
+  end
+  if ns.db.settings.minimapShown == nil then
+    ns.db.settings.minimapShown = true
+  end
+  if ns.db.settings.soundOnMatch == nil then
+    ns.db.settings.soundOnMatch = true
+  end
+  if ns.db.settings.flashOnMatch == nil then
+    ns.db.settings.flashOnMatch = true
+  end
+  if ns.db.settings.chatVerbosity ~= "quiet" and ns.db.settings.chatVerbosity ~= "normal" and ns.db.settings.chatVerbosity ~= "verbose" then
+    ns.db.settings.chatVerbosity = "normal"
+  end
+  if ns.db.settings.showArmour == nil then
+    ns.db.settings.showArmour = true
+  end
+  if ns.db.settings.factionTheme ~= "auto" and ns.db.settings.factionTheme ~= "horde" and ns.db.settings.factionTheme ~= "alliance" and ns.db.settings.factionTheme ~= "neutral" then
+    ns.db.settings.factionTheme = "auto"
+  end
+  if type(ns.db.bugs) ~= "table" then
+    ns.db.bugs = { schema = 1, nextId = 1, list = {}, reports = {} }
+  end
+  if type(ns.db.bugs.list) ~= "table" then
+    ns.db.bugs.list = {}
+  end
+  if type(ns.db.bugs.reports) ~= "table" then
+    ns.db.bugs.reports = {}
+  end
+  if type(ns.db.bugs.nextId) ~= "number" then
+    ns.db.bugs.nextId = 1
+  end
+  ns.db.bugs.schema = 1
 
   local version = ns.db.schemaVersion or 1
   if version < ns.SCHEMA_VERSION then
@@ -455,6 +530,12 @@ local function PrintHelp()
   ns.Print("  /duelbook log [n]      show the event log")
   ns.Print("  /duelbook log clear    empty the event log")
   ns.Print("  /duelbook match        show the current rated match")
+  ns.Print("  /duelbook options      open the options window")
+  ns.Print("  /duelbook config       same as options")
+  ns.Print("  /duelbook bug [text]   report a bug")
+  ns.Print("  /duelbook bugs         list captured issues")
+  ns.Print("  /duelbook bugs clear confirm   clear captured issues")
+  ns.Print("  /duelbook debug throw  raise a test error while debug is on")
 end
 
 -- Handle /duelbook and its subcommands.
@@ -469,6 +550,18 @@ local function OnSlash(msg)
 
   if command == "" or command == "help" then
     PrintHelp()
+    return
+  end
+
+  if command == "debug" and string.lower(rest or "") == "throw" then
+    if not ns.db.settings.debug then
+      ns.Print("Turn debug on first with /duelbook debug, then type /duelbook debug throw.")
+      return
+    end
+    ns.SafeHandler("debug throw", function()
+      error("DuelBook debug throw: deliberate test error")
+    end)
+    ns.Print("Test error captured. Open Options, Bugs, or type /duelbook bugs.")
     return
   end
 
@@ -646,6 +739,42 @@ local function OnSlash(msg)
     return
   end
 
+  if command == "options" or command == "config" then
+    if ns.ShowOptions then
+      ns.ShowOptions()
+    else
+      ns.Print("The options window is not loaded.")
+    end
+    return
+  end
+
+  if command == "bug" then
+    if ns.OpenBugReport then
+      ns.OpenBugReport(rest)
+    else
+      ns.Print("Bug reporting is not loaded.")
+    end
+    return
+  end
+
+  if command == "bugs" then
+    local word = string.lower(rest or "")
+    if word == "clear" then
+      ns.Print("This clears captured issues and player reports. Type /duelbook bugs clear confirm.")
+      return
+    end
+    if word == "clear confirm" then
+      if ns.ClearBugs then
+        ns.ClearBugs()
+      end
+      return
+    end
+    if ns.PrintBugs then
+      ns.PrintBugs()
+    end
+    return
+  end
+
   if command == "log" then
     if string.lower(rest or "") == "clear" then
       ns.ClearEventLog()
@@ -662,7 +791,9 @@ end
 SLASH_DUELBOOK1 = "/duelbook"
 SLASH_DUELBOOK2 = "/dbook"
 SlashCmdList = SlashCmdList or {}
-SlashCmdList["DUELBOOK"] = OnSlash
+SlashCmdList["DUELBOOK"] = function(msg)
+  ns.SafeHandler("slash", OnSlash, msg)
+end
 
 -- One hidden frame listens for game events.
 local frame = CreateFrame("Frame")
@@ -671,8 +802,9 @@ frame:RegisterEvent("PLAYER_LOGIN")
 
 -- ADDON_LOADED: our saved data is ready. PLAYER_LOGIN: the player is in the world.
 frame:SetScript("OnEvent", function(_, event, ...)
+  ns.SafeHandler("core event", function(ev, ...)
   local arg1 = ...
-  if event == "ADDON_LOADED" and arg1 == addonName then
+  if ev == "ADDON_LOADED" and arg1 == addonName then
     ns.InitDB()
     if ns.InitRatings then
       ns.InitRatings()
@@ -698,10 +830,16 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if ns.InitCommTest then
       ns.InitCommTest()
     end
+    if ns.InitBugs then
+      ns.InitBugs()
+    end
+    if ns.InitOptions then
+      ns.InitOptions()
+    end
     if type(IsLoggedIn) == "function" and IsLoggedIn() then
       ns.ReportPersistence()
     end
-  elseif event == "PLAYER_LOGIN" then
+  elseif ev == "PLAYER_LOGIN" then
     if not ns.db then
       ns.InitDB()
     end
@@ -729,6 +867,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if ns.InitCommTest then
       ns.InitCommTest()
     end
+    if ns.InitBugs then
+      ns.InitBugs()
+    end
+    if ns.InitOptions then
+      ns.InitOptions()
+    end
     ns.ReportPersistence()
     if ns.RememberVisibleUnits then
       ns.RememberVisibleUnits()
@@ -744,18 +888,19 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end
   else
     if ns.HandleCaptureEvent then
-      ns.HandleCaptureEvent(event, arg1)
+      ns.HandleCaptureEvent(ev, arg1)
     end
     if ns.HandleLevelEvent then
-      ns.HandleLevelEvent(event, arg1)
+      ns.HandleLevelEvent(ev, arg1)
     end
     if ns.HandleShareEvent then
-      ns.HandleShareEvent(event, ...)
+      ns.HandleShareEvent(ev, ...)
     end
     if ns.HandleCommEvent then
-      ns.HandleCommEvent(event, ...)
+      ns.HandleCommEvent(ev, ...)
     end
   end
+  end, event, ...)
 end)
 
 ns.frame = frame

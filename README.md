@@ -2,14 +2,14 @@
 
 Level-60 duel tracker and rated ladder for World of Warcraft: Forever.
 
-![DuelBook 0.6.1 window mock: Public Ladder and Rated tabs](docs/images/ui-0.6.1-mock.png)
+![DuelBook 0.7.0 window mock: Public Ladder with pauldrons and the Options window](docs/images/ui-0.7.0-mock.png)
 
 ![Interface 16001](https://img.shields.io/badge/Interface-16001-blue)
 ![Lua 5.1](https://img.shields.io/badge/Lua-5.1-blue)
 
 DuelBook records nearby level-60 duels, keeps a public Elo ladder, and runs a daily rated sign-up with matchmaking. Data stays on the player's computer and is shared peer-to-peer with other DuelBook users.
 
-Current version: **0.6.1**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
+Current version: **0.7.0**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ## Features
 
@@ -21,6 +21,9 @@ Current version: **0.6.1**. See [CHANGELOG.md](CHANGELOG.md) for the full histor
 - Rated results need both duelists to report the same winner. The same pair can earn rated credit at most 3 times per day.
 - Peer-to-peer sharing over addon messages, with a hidden custom channel as fallback.
 - Live main window with Ladder, Rated, and Recent tabs.
+- Options window for scale, lock, opacity, alerts, sharing, bugs, and about.
+- In-game bug capture, a red dot on the options cog, and a copy-to-issue export.
+- Faction theming and original armour decorations on the main window.
 - Minimap button and a key binding to toggle the window.
 - Test season: ratings shown now reset at the full release.
 
@@ -31,13 +34,15 @@ Current version: **0.6.1**. See [CHANGELOG.md](CHANGELOG.md) for the full histor
 
 ```
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/DuelBook.toc
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Pauldron-Left.tga
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Pauldron-Right.tga
 ```
 
 3. Restart the client after the first install, and whenever a new file is added. Later Lua edits need `/reload`.
 4. On the character screen, open **AddOns** and enable DuelBook.
 5. Log in. A DuelBook line in chat confirms the addon loaded.
 
-From this repository, the drop-in folder is `DuelBook/` at the top level.
+From this repository, the drop-in folder is `DuelBook/` at the top level. The `Media` folder must stay inside it.
 
 ## Usage
 
@@ -47,6 +52,7 @@ From this repository, the drop-in folder is `DuelBook/` at the top level.
 | --- | --- |
 | `/duelbook` or `/duelbook help` | Show the command list |
 | `/duelbook show` | Open or close the main window |
+| `/duelbook options` or `/duelbook config` | Open the Options window |
 | `/duelbook rated` | Open the Rated tab |
 | `/duelbook signup` | Sign up for today's rated duels |
 | `/duelbook withdraw` | Leave today's rated list |
@@ -58,9 +64,13 @@ From this repository, the drop-in folder is `DuelBook/` at the top level.
 | `/duelbook scale <0.7 to 1.3>` | Resize the window |
 | `/duelbook share on` or `off` | Turn sharing on or off |
 | `/duelbook resettime HH:MM` | Set the daily rated reset (default 18:00) |
+| `/duelbook bug [text]` | Open the bug report dialog, or save text and open the copy box |
+| `/duelbook bugs` | List captured issues |
+| `/duelbook bugs clear confirm` | Clear captured issues and player reports |
 | `/duelbook log [n]` | Show the event log |
 | `/duelbook log clear` | Empty the event log |
 | `/duelbook debug` | Print client checks, then toggle extra debug lines |
+| `/duelbook debug throw` | Raise a deliberate test error while debug is on |
 | `/duelbook commtest` | Check addon messages and a custom channel |
 | `/duelbook persisttest` | Write a marker to test `/reload` and a full relog |
 | `/duelbook hear <line>` | Run one system-chat line through capture |
@@ -72,7 +82,9 @@ From this repository, the drop-in folder is `DuelBook/` at the top level.
 | `/duelbook resetratings confirm` | Clear the active public ratings only |
 | `/duelbook resettest confirm` | Wipe test-season duels, ratings, and matches |
 
-You can also bind **Toggle DuelBook window** in the game key-binding screen, under DuelBook.
+`/duelbook bugs clear` asks for `confirm` before it deletes anything.
+
+You can also bind **Toggle DuelBook window** in the game key-binding screen, under DuelBook. The cog on the main window opens Options.
 
 ## How it works
 
@@ -81,15 +93,18 @@ Load order is set in `DuelBook/DuelBook.toc`. `Bindings.xml` is loaded by the cl
 | File | Role |
 | --- | --- |
 | `Core.lua` | Starts the addon, SavedVariables, schema migration, slash commands, and the event log |
+| `Bugs.lua` | Captures DuelBook errors and player reports, and builds the Markdown export |
 | `Levels.lua` | Learns levels from visible units, cache, and a quiet `/who` queue |
 | `Rating.lua` | Public Elo math, rebuild, and the public ladder |
 | `Capture.lua` | Parses duel result lines and applies the level-60 gate |
 | `Comm.lua` | Peer-to-peer sharing of levels, duels, sign-ups, and match messages |
 | `Rated.lua` | Daily sign-up, challenges, both-sides confirmation, and rated Elo |
-| `Match.lua` | Deterministic rated pairing and match timeouts |
-| `UI.lua` | Main window, minimap button, and live refresh |
+| `Match.lua` | Deterministic rated pairing, match timeouts, and match-found alerts |
+| `UI.lua` | Main window, armour decorations, minimap button, and live refresh |
+| `Options.lua` | Options window, report dialog, and copy box |
 | `CommTest.lua` | `/duelbook commtest` transport check |
 | `Bindings.xml` | Key binding that toggles the window |
+| `Media/*.tga` | Original pauldron art for the main window |
 
 Data flow:
 
@@ -98,9 +113,10 @@ Data flow:
 3. **Rating** updates public Elo for a counted public duel.
 4. **Rated / Match** handle sign-up, pairing, and rated Elo when both duelists confirm.
 5. **Comm** shares reports with other DuelBook users.
-6. **UI** redraws the ladder, rated list, and recent duels.
+6. **Bugs** records DuelBook errors and player reports.
+7. **UI / Options** redraw the ladder, rated list, recent duels, and settings.
 
-Saved data lives in `DuelBookDB`. `schemaVersion` is currently **5**. On load, missing keys are filled in and older ratings are copied forward. Existing rows are kept.
+Saved data lives in `DuelBookDB`. `schemaVersion` is currently **6**. On load, missing keys are filled in and older ratings are copied forward. Existing rows are kept. Captured issues live in `DuelBookDB.bugs`.
 
 While `TEST_SEASON` is true in `Core.lua`, real captured public duels update `publicElo.alpha` only, and confirmed rated duels update `ratedElo.alpha` only. Fake testduel rows change no ratings.
 
@@ -109,28 +125,35 @@ While `TEST_SEASON` is true in `Core.lua`, real captured public duels update `pu
 - No trade or gold handling. No wagering. Ratings are never tied to gold.
 - No donation prompts in game.
 - Written for Lua 5.1. Newer or optional game APIs are guarded.
-- Intended to be checked with luacheck and offline tests. Those tooling files are not in the 0.6.1 source drop.
+- Offline checks: Lua 5.1 syntax, plus `python3 tools/test_extract_bugs.py` for the SavedVariables extractor.
 
 ## Reporting bugs
 
-Open a [bug report](https://github.com/McwigglesGIT/Duelbook/issues/new?template=bug_report.yml) and include:
+In game:
 
-- DuelBook version (`/duelbook debug` prints it)
-- Forever client build
-- steps to reproduce
-- the exact error text, if any
-- screenshots when the window is involved
+1. Open Options, then Bugs, then **Report a bug**, or type `/duelbook bug`.
+2. Use **Copy bug report**.
+3. Paste that text into a [bug report](https://github.com/McwigglesGIT/Duelbook/issues/new?template=bug_report.yml).
 
-An in-game bug report export is planned for 0.7.0. Until then, paste `/duelbook debug` output and `/duelbook log` lines into the issue.
+A red dot on the cog means this session captured an issue. `/duelbook bugs` lists them.
+
+After a logout or `/reload` that wrote SavedVariables, you can also extract the same report from disk:
+
+```
+python3 tools/extract_bugs.py "WTF/Account/<ACCOUNT>/SavedVariables/DuelBook.lua"
+```
+
+A sample file is in `tools/sample_DuelBook.lua`.
+
+Include the DuelBook version, Forever client build, steps to reproduce, and screenshots when the window is involved.
 
 Feature ideas can go in a [feature request](https://github.com/McwigglesGIT/Duelbook/issues/new?template=feature_request.yml).
 
 ## Roadmap
 
-- **0.7.0:** options window, in-game bug report export, and PvP decorations.
 - Full release: turn the test season off. Test-season ratings reset; the release ladder starts empty.
 
-Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/).
+Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/). The 0.6.1 window mock is kept at [`docs/images/ui-0.6.1-mock.png`](docs/images/ui-0.6.1-mock.png).
 
 ## Status
 

@@ -367,6 +367,9 @@ local function ActivateMatch(match, reason)
       rating = signup.ratedRating
     end
     ns.Print("Opponent found: " .. opponent .. " (rated " .. tostring(rating) .. "). Find them and duel.")
+    if ns.NotifyMatchFound then
+      ns.NotifyMatchFound()
+    end
   end
   if ns.RefreshUI then
     ns.RefreshUI()

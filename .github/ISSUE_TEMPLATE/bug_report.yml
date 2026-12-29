@@ -8,8 +8,8 @@ body:
     attributes:
       value: |
         Thanks for testing DuelBook. Fill in as much as you can.
-        `/duelbook debug` prints the addon version. `/duelbook log` prints recent events.
-        An in-game bug report export is planned for 0.7.0.
+        In game, use Options > Copy bug report, or `/duelbook bug`, then paste that export below.
+        `/duelbook debug` prints the addon version. `/duelbook bugs` lists captured issues.
 
   - type: textarea
     id: what_happened
@@ -26,7 +26,7 @@ body:
       label: Steps to reproduce
       description: Numbered steps help a lot.
       placeholder: |
-        1. Log in on a level 60 character with DuelBook 0.6.1
+        1. Log in on a level 60 character with DuelBook 0.7.0
         2. Type /duelbook rated
         3. Click Sign up
         4. ...
@@ -47,6 +47,7 @@ body:
       label: DuelBook version
       description: Pick the version you were running. /duelbook debug prints it.
       options:
+        - "0.7.0"
         - "0.6.1"
         - "0.6.0"
         - "0.5.0"
@@ -62,7 +63,7 @@ body:
     attributes:
       label: Exact DuelBook version (if Other or not sure)
       description: Type the version string if it is not in the list above.
-      placeholder: "0.6.1"
+      placeholder: "0.7.0"
 
   - type: input
     id: client_build
@@ -76,11 +77,12 @@ body:
   - type: textarea
     id: bug_report
     attributes:
-      label: DuelBook bug report
-      description: Paste /duelbook debug output, /duelbook log lines, Lua error text, or a later in-game bug report export.
+      label: Pasted in-game bug report
+      description: Paste the Markdown export from Options > Copy bug report, `/duelbook bug`, or `python3 tools/extract_bugs.py`.
       render: markdown
       placeholder: |
-        Paste the report here.
+        # DuelBook bug report
+        Paste the in-game export here.
     validations:
       required: false
 

@@ -4,6 +4,21 @@ All notable changes to DuelBook are listed here. The format follows [Keep a Chan
 
 DuelBook is in an alpha test season. Ratings shown now reset at the full release.
 
+## [0.7.0] - 2026-12-29
+
+### Added
+
+- Options window (`/duelbook options` or `/duelbook config`) with Window, Alerts, Share, Bugs, and About sections.
+- In-game bug capture for DuelBook errors, blocked actions, and player reports. A red dot on the options cog marks issues captured this session.
+- Copy-to-issue export from Options > Copy bug report, `/duelbook bug [text]`, and `tools/extract_bugs.py` for SavedVariables files.
+- Faction theming (Auto / Horde / Alliance / Neutral) and original pauldron art on the main window.
+- `/duelbook bugs`, `/duelbook bugs clear confirm`, and `/duelbook debug throw`.
+
+### Changed
+
+- Match found can play a sound and flash the client icon, both controlled from Options.
+- Schema version 6. Saved data from earlier versions is kept. Test season stays on.
+
 ## [0.6.1] - 2026-12-29
 
 ### Changed

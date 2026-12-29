@@ -1,5 +1,5 @@
 -- DuelBook UI.lua
--- 0.6.1 visual redesign.
+-- 0.7.0 window: 0.6.1 layout plus PvP shoulder art and options.
 --
 -- Flat card panels, one gold primary action, and a bottom nav.
 -- The look is a modern WoW PvP window: charcoal panels, amber/gold accent,
@@ -35,6 +35,8 @@ local SIGNUP_ROWS = 4
 local RATED_LADDER_ROWS = 3
 local RATED_RECENT_ROWS = 2
 local LIVE_INTERVAL = 0.5
+-- Extra top room so the shoulder art sits on the frame without covering titles.
+local ARMOUR_TOP = 36
 
 -- Ladder columns, measured from the left of the content area.
 local COL_RANK_X, COL_RANK_W = 4, 28
@@ -98,7 +100,7 @@ local L = {
   COL_STATUS_X = COL_STATUS_X, COL_WIN_X = COL_WIN_X, COL_VS_X = COL_VS_X,
   COL_LOSE_X = COL_LOSE_X, COL_TIME_X = COL_TIME_X, COL_DELTA_X = COL_DELTA_X,
   C_PANEL = C_PANEL, C_CARD = C_CARD, C_MUTED = C_MUTED, C_TEXT = C_TEXT,
-  C_ACCENT = C_ACCENT, C_NAV = C_NAV,
+  C_ACCENT = C_ACCENT, C_NAV = C_NAV, ARMOUR_TOP = ARMOUR_TOP,
 }
 
 local FRAME_NAME = "DuelBookMainFrame"
@@ -108,6 +110,7 @@ local currentTab = "ladder"
 local uiReady = false
 local pendingPopupId = nil
 local InitChallengePopup
+local InitMinimapButton
 local refreshing = false
 local HideEmblem
 
@@ -497,8 +500,8 @@ end
 
 local function MakeHeader(parent)
   local header = CreateFrame("Frame", nil, parent)
-  header:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -PAD)
-  header:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, -PAD)
+  header:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -(PAD + ARMOUR_TOP))
+  header:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, -(PAD + ARMOUR_TOP))
   header:SetHeight(TOP_H + TITLE_H + SUB_H + PILL_H + 10)
 
   header.pill = MakePanel(header, C_CARD[1], C_CARD[2], C_CARD[3], 1)
@@ -808,7 +811,7 @@ local function RestoreWindowPosition(frame)
   end
 end
 
-function ns.SetWindowScale(value)
+function ns.SetWindowScale(value, silent)
   local scale = tonumber(value)
   if not scale or scale < 0.7 or scale > 1.3 then
     ns.Print("Usage: /duelbook scale 0.7 to 1.3")
@@ -822,7 +825,12 @@ function ns.SetWindowScale(value)
   if frame.SetScale then
     frame:SetScale(scale)
   end
-  ns.Print("Window scale set to " .. tostring(scale) .. ".")
+  if ns.optionsFrame and ns.optionsFrame.SetScale then
+    ns.optionsFrame:SetScale(scale)
+  end
+  if not silent then
+    ns.Print("Window scale set to " .. tostring(scale) .. ".")
+  end
   return true
 end
 
@@ -840,6 +848,336 @@ local function ApplySavedScale(frame)
   if frame.SetScale then
     frame:SetScale(scale)
   end
+end
+
+local function WindowOpacity()
+  local opacity = ns.db and ns.db.settings and ns.db.settings.windowOpacity or 0.98
+  if type(opacity) ~= "number" then
+    opacity = 0.98
+  end
+  if opacity < 0.4 then
+    opacity = 0.4
+  end
+  if opacity > 1 then
+    opacity = 1
+  end
+  return opacity
+end
+
+function ns.ResetWindowPosition()
+  if not ns.db then
+    ns.InitDB()
+  end
+  ns.db.settings.window = {}
+  local frame = ns.mainFrame or ns.InitUI()
+  RestoreWindowPosition(frame)
+  ns.Print("Window position reset.")
+end
+
+function ns.RefreshBugIndicator()
+  local frame = ns.mainFrame
+  if not frame or not frame.settingsButton then
+    return
+  end
+  local count = 0
+  if ns.SessionBugCount then
+    count = ns.SessionBugCount()
+  end
+  if frame.bugDot then
+    if count > 0 then
+      frame.bugDot:Show()
+    else
+      frame.bugDot:Hide()
+    end
+  end
+  if count > 0 then
+    frame.settingsButton.tipText = tostring(count) .. " issues captured — open Options > Bugs"
+  else
+    frame.settingsButton.tipText = "Options"
+  end
+end
+
+-- Faction theme: auto follows the player's faction when UnitFactionGroup exists.
+function ns.ResolveFactionTheme()
+  local choice = ns.db and ns.db.settings and ns.db.settings.factionTheme or "auto"
+  if choice == "horde" or choice == "alliance" or choice == "neutral" then
+    return choice
+  end
+  if type(UnitFactionGroup) == "function" then
+    local ok, faction = pcall(UnitFactionGroup, "player")
+    if ok and faction == "Horde" then
+      return "horde"
+    end
+    if ok and faction == "Alliance" then
+      return "alliance"
+    end
+  end
+  return "neutral"
+end
+
+local PAULDON_SIZE = 108
+local PAULDON_OUT_X = 34
+local PAULDON_OUT_Y = 26
+
+local function RaiseFrame(frame, level)
+  if frame and frame.SetFrameLevel then
+    pcall(frame.SetFrameLevel, frame, level)
+  end
+end
+
+local function MakeDecorFrame(parent, name)
+  local decor = CreateFrame("Frame", name, parent)
+  if decor.EnableMouse then
+    decor:EnableMouse(false)
+  end
+  if decor.SetFrameStrata then
+    decor:SetFrameStrata("DIALOG")
+  end
+  local base = 1
+  if parent.GetFrameLevel then
+    base = parent:GetFrameLevel() or 1
+  end
+  RaiseFrame(decor, base + 6)
+  return decor
+end
+
+local function LoadDecorTexture(tex, paths)
+  if not tex then
+    return false
+  end
+  for i = 1, #paths do
+    if TextureLoaded(tex, paths[i]) then
+      if tex.Show then
+        tex:Show()
+      end
+      return true
+    end
+  end
+  if tex.Hide then
+    tex:Hide()
+  end
+  return false
+end
+
+local function TintPauldron(tex, theme)
+  if not tex or not tex.SetVertexColor then
+    return
+  end
+  if theme == "alliance" then
+    pcall(tex.SetVertexColor, tex, 0.62, 0.74, 1.0, 1)
+  elseif theme == "neutral" then
+    pcall(tex.SetVertexColor, tex, 0.86, 0.86, 0.86, 1)
+  else
+    pcall(tex.SetVertexColor, tex, 1, 1, 1, 1)
+  end
+end
+
+local function PaintHeaderBand(frame, theme)
+  if not frame.headerBand then
+    return
+  end
+  local r, g, b = 0.18, 0.04, 0.04
+  if theme == "alliance" then
+    r, g, b = 0.05, 0.08, 0.20
+  elseif theme == "neutral" then
+    r, g, b = 0.10, 0.08, 0.06
+  end
+  SetSolid(frame.headerBand, r, g, b, 0.92)
+  if frame.headerBand.SetGradientAlpha then
+    pcall(frame.headerBand.SetGradientAlpha, frame.headerBand, "VERTICAL", r * 0.35, g * 0.35, b * 0.35, 0.95, r, g, b, 0.55)
+  elseif frame.headerBand.SetGradient then
+    pcall(frame.headerBand.SetGradient, frame.headerBand, "VERTICAL", r * 0.35, g * 0.35, b * 0.35, r, g, b)
+  end
+end
+
+local function WatermarkPaths(theme)
+  if theme == "alliance" then
+    return {
+      "Interface\\Icons\\INV_BannerPVP_02",
+      "Interface\\PVPFrame\\PVP-Banner-Alliance",
+      "Interface\\TargetingFrame\\UI-PVP-Alliance",
+      "Interface\\Icons\\Ability_DualWield",
+    }
+  end
+  if theme == "horde" then
+    return {
+      "Interface\\Icons\\INV_BannerPVP_01",
+      "Interface\\PVPFrame\\PVP-Banner-Horde",
+      "Interface\\TargetingFrame\\UI-PVP-Horde",
+      "Interface\\Icons\\Ability_DualWield",
+    }
+  end
+  return {
+    "Interface\\Icons\\Ability_DualWield",
+    "Interface\\Icons\\INV_Sword_04",
+  }
+end
+
+function ns.ApplyDecorations()
+  local frame = ns.mainFrame
+  if not frame then
+    return
+  end
+  local show = true
+  if ns.db and ns.db.settings and ns.db.settings.showArmour == false then
+    show = false
+  end
+  local theme = ns.ResolveFactionTheme()
+  PaintHeaderBand(frame, theme)
+
+  if frame.pauldronLeft then
+    if show and frame.pauldronLeft.loaded then
+      frame.pauldronLeft:Show()
+      TintPauldron(frame.pauldronLeft.art, theme)
+    else
+      frame.pauldronLeft:Hide()
+    end
+  end
+  if frame.pauldronRight then
+    if show and frame.pauldronRight.loaded then
+      frame.pauldronRight:Show()
+      TintPauldron(frame.pauldronRight.art, theme)
+    else
+      frame.pauldronRight:Hide()
+    end
+  end
+  if frame.rivetHost then
+    if show then
+      frame.rivetHost:Show()
+    else
+      frame.rivetHost:Hide()
+    end
+  end
+  if frame.watermark then
+    if show then
+      local loaded = LoadDecorTexture(frame.watermark, WatermarkPaths(theme))
+      if loaded then
+        if frame.watermark.SetVertexColor then
+          pcall(frame.watermark.SetVertexColor, frame.watermark, 1, 1, 1, 0.08)
+        end
+        frame.watermark:Show()
+      else
+        frame.watermark:Hide()
+      end
+    else
+      frame.watermark:Hide()
+    end
+  end
+end
+
+function ns.ApplyWindowSettings()
+  local frame = ns.mainFrame
+  if not frame then
+    return
+  end
+  ApplySavedScale(frame)
+  PaintFrame(frame, C_PANEL[1], C_PANEL[2], C_PANEL[3], WindowOpacity())
+  if ns.db and ns.db.settings and ns.db.settings.minimapShown == false then
+    if ns.minimapButton then
+      ns.minimapButton:Hide()
+    end
+  else
+    InitMinimapButton()
+    if ns.minimapButton then
+      ns.minimapButton:Show()
+    end
+  end
+  ns.ApplyDecorations()
+  ns.RefreshBugIndicator()
+end
+
+local function BuildDecorations(frame)
+  if frame.decorReady then
+    ns.ApplyDecorations()
+    return
+  end
+
+  if frame.CreateTexture then
+    frame.headerBand = frame:CreateTexture(nil, "BORDER")
+    frame.headerBand:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+    frame.headerBand:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -1)
+    frame.headerBand:SetHeight(48)
+
+    frame.innerGold = {}
+    local function GoldEdge(point, rel, x, y, w, h)
+      local tex = frame:CreateTexture(nil, "BORDER")
+      tex:SetPoint(point, frame, rel, x, y)
+      if w then tex:SetWidth(w) end
+      if h then tex:SetHeight(h) end
+      SetSolid(tex, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.55)
+      frame.innerGold[#frame.innerGold + 1] = tex
+    end
+    GoldEdge("TOPLEFT", "TOPLEFT", 3, -3, WINDOW_W - 6, 1)
+    GoldEdge("BOTTOMLEFT", "BOTTOMLEFT", 3, 3, WINDOW_W - 6, 1)
+    GoldEdge("TOPLEFT", "TOPLEFT", 3, -3, 1, WINDOW_H - 6)
+    GoldEdge("TOPRIGHT", "TOPRIGHT", -3, -3, 1, WINDOW_H - 6)
+
+    frame.watermark = frame:CreateTexture(nil, "BACKGROUND")
+    frame.watermark:SetWidth(180)
+    frame.watermark:SetHeight(180)
+    frame.watermark:SetPoint("CENTER", frame, "CENTER", 0, -20)
+  end
+
+  local left = MakeDecorFrame(frame, "DuelBookPauldronLeft")
+  left:SetWidth(PAULDON_SIZE)
+  left:SetHeight(PAULDON_SIZE)
+  left:SetPoint("TOPLEFT", frame, "TOPLEFT", -PAULDON_OUT_X, PAULDON_OUT_Y)
+  if left.CreateTexture then
+    left.art = left:CreateTexture(nil, "OVERLAY")
+    left.art:SetAllPoints(left)
+    left.loaded = LoadDecorTexture(left.art, {
+      "Interface\\AddOns\\DuelBook\\Media\\Pauldron-Left",
+      "Interface\\AddOns\\Duelbook\\Media\\Pauldron-Left",
+    })
+  end
+  if not left.loaded then
+    left:Hide()
+  end
+  frame.pauldronLeft = left
+
+  local right = MakeDecorFrame(frame, "DuelBookPauldronRight")
+  right:SetWidth(PAULDON_SIZE)
+  right:SetHeight(PAULDON_SIZE)
+  right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", PAULDON_OUT_X, PAULDON_OUT_Y)
+  if right.CreateTexture then
+    right.art = right:CreateTexture(nil, "OVERLAY")
+    right.art:SetAllPoints(right)
+    right.loaded = LoadDecorTexture(right.art, {
+      "Interface\\AddOns\\DuelBook\\Media\\Pauldron-Right",
+      "Interface\\AddOns\\Duelbook\\Media\\Pauldron-Right",
+    })
+  end
+  if not right.loaded then
+    right:Hide()
+  end
+  frame.pauldronRight = right
+
+  local rivets = MakeDecorFrame(frame, "DuelBookRivetHost")
+  rivets:SetPoint("TOPLEFT", frame, "TOPLEFT", 70, 4)
+  rivets:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -70, 4)
+  rivets:SetHeight(10)
+  if rivets.CreateTexture then
+    rivets.bits = {}
+    for i = 1, 7 do
+      local bit = rivets:CreateTexture(nil, "OVERLAY")
+      bit:SetWidth(6)
+      bit:SetHeight(6)
+      bit:SetPoint("LEFT", rivets, "LEFT", 18 + (i - 1) * 42, 0)
+      local loaded = LoadDecorTexture(bit, {
+        "Interface\\Buttons\\UI-Quickslot-Depress",
+        "Interface\\Buttons\\WHITE8X8",
+      })
+      if not loaded then
+        SetSolid(bit, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.85)
+      elseif bit.SetVertexColor then
+        pcall(bit.SetVertexColor, bit, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.9)
+      end
+      rivets.bits[i] = bit
+    end
+  end
+  frame.rivetHost = rivets
+  frame.decorReady = true
+  ns.ApplyDecorations()
 end
 
 local function HighlightTabs(frame)
@@ -1461,7 +1799,7 @@ end
 function ns.ShowRatedTab()
   local frame = ns.InitUI()
   currentTab = "rated"
-  ApplySavedScale(frame)
+  ns.ApplyWindowSettings()
   RestoreWindowPosition(frame)
   ns.RefreshUI()
   frame:Show()
@@ -1480,7 +1818,7 @@ local function PlaceMinimapButton(button, angle)
   button:SetPoint("CENTER", Minimap, "CENTER", x, y)
 end
 
-local function InitMinimapButton()
+InitMinimapButton = function()
   if ns.minimapButton or not Minimap then
     return
   end
@@ -1669,7 +2007,7 @@ end
 function ns.InitUI()
   if uiReady and ns.mainFrame then
     InitMinimapButton()
-    ApplySavedScale(ns.mainFrame)
+    ns.ApplyWindowSettings()
     return ns.mainFrame
   end
 
@@ -1684,11 +2022,19 @@ function ns.InitUI()
   frame:SetMovable(true)
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", function(self)
+    if ns.db and ns.db.settings and ns.db.settings.windowLocked then
+      return
+    end
     self:StartMoving()
   end)
   frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     SaveWindowPosition(self)
+  end)
+  frame:SetScript("OnHide", function()
+    if ns.HideOptions then
+      ns.HideOptions()
+    end
   end)
   frame:SetScript("OnMouseDown", function()
     if ns.RunQueuedWhoFromClick then
@@ -1726,18 +2072,30 @@ function ns.InitUI()
     "Interface\\Buttons\\UI-OptionsButton",
     "Interface\\Icons\\INV_Misc_Gear_01",
     "Interface\\GossipFrame\\BinderGossipIcon",
-  }, "Window scale: /duelbook scale 0.7 to 1.3")
-  frame.settingsButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(L.PAD + 28), -L.PAD)
+  }, "Options")
+  -- Buttons sit inward so the shoulder art does not cover them.
+  frame.settingsButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -108, -42)
   frame.settingsButton:SetScript("OnClick", function()
-    local scale = ns.db and ns.db.settings and ns.db.settings.windowScale or 1
-    ns.Print("DuelBook scale is " .. tostring(scale) .. ". Use /duelbook scale 0.7 to 1.3.")
+    if ns.ToggleOptions then
+      ns.ToggleOptions()
+    elseif ns.ShowOptions then
+      ns.ShowOptions()
+    end
   end)
+  if frame.settingsButton.CreateTexture then
+    frame.bugDot = frame.settingsButton:CreateTexture(nil, "OVERLAY")
+    frame.bugDot:SetWidth(8)
+    frame.bugDot:SetHeight(8)
+    frame.bugDot:SetPoint("TOPRIGHT", frame.settingsButton, "TOPRIGHT", 2, 2)
+    SetSolid(frame.bugDot, 0.86, 0.16, 0.14, 1)
+    frame.bugDot:Hide()
+  end
 
   frame.closeButton = MakeIconButton(frame, {}, "Close")
   if frame.closeButton.icon then
     frame.closeButton.icon:Hide()
   end
-  frame.closeButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -L.PAD, -L.PAD)
+  frame.closeButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -82, -42)
   frame.closeButton:SetScript("OnClick", function()
     frame:Hide()
   end)
@@ -1750,7 +2108,7 @@ function ns.InitUI()
     ColorLabel(frame.closeButton.xLabel, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
   end
 
-  local contentTop = -(L.PAD + L.TOP_H + L.TITLE_H + L.SUB_H + L.PILL_H + 28)
+  local contentTop = -(L.PAD + L.ARMOUR_TOP + L.TOP_H + L.TITLE_H + L.SUB_H + L.PILL_H + 28)
   local bottomStack = L.NAV_H + L.PAD + L.PRIMARY_H + 8 + L.INFO_H + 8
 
   frame.ladderPanel = CreateFrame("Frame", nil, frame)
@@ -2091,21 +2449,32 @@ function ns.InitUI()
 
   frame.liveElapsed = 0
   frame:SetScript("OnUpdate", function(self, elapsed)
-    if not self.IsShown or not self:IsShown() then
-      return
-    end
-    self.liveElapsed = (self.liveElapsed or 0) + (elapsed or 0)
-    if self.liveElapsed < L.LIVE_INTERVAL then
-      return
-    end
-    self.liveElapsed = 0
-    ns.RefreshUI()
+    ns.SafeHandler("window update", function()
+      if not self.IsShown or not self:IsShown() then
+        return
+      end
+      self.liveElapsed = (self.liveElapsed or 0) + (elapsed or 0)
+      if self.liveElapsed < L.LIVE_INTERVAL then
+        return
+      end
+      self.liveElapsed = 0
+      ns.RefreshUI()
+    end)
   end)
 
   ns.mainFrame = frame
   uiReady = true
+  BuildDecorations(frame)
+  if frame.settingsButton and frame.settingsButton.SetFrameLevel and frame.GetFrameLevel then
+    local base = frame:GetFrameLevel() or 1
+    frame.settingsButton:SetFrameLevel(base + 10)
+    if frame.closeButton then
+      frame.closeButton:SetFrameLevel(base + 10)
+    end
+  end
   InitMinimapButton()
   InitChallengePopup()
+  ns.ApplyWindowSettings()
   ns.RefreshUI()
   return frame
 end
@@ -2228,7 +2597,7 @@ end
 
 function ns.ToggleMainWindow()
   local frame = ns.InitUI()
-  ApplySavedScale(frame)
+  ns.ApplyWindowSettings()
   if frame:IsShown() then
     frame:Hide()
   else
