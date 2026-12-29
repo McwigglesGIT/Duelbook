@@ -1,8 +1,9 @@
 -- DuelBook Core.lua
 -- Step 1: start the addon, prepare saved data, and register /duelbook.
 -- Step 2: hand chat, login, and slash commands to the capture code.
+-- Step 3: start ratings and the main window, and add /duelbook show.
 --
--- This file does not move gold, open a trade window, or change ratings.
+-- This file does not move gold or open a trade window.
 
 -- The game passes two hidden values into every addon file:
 --   addonName = "DuelBook"
@@ -10,9 +11,16 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.2.0-step2"
+ns.ADDON_VERSION = "0.3.0-step3"
 ns.SCHEMA_VERSION = 1
 ns.REQUIRED_LEVEL = 60
+
+-- Test season is on until the full release.
+-- Flip this to false for the full release. While it is true, every saved duel
+-- is stamped as a test-season duel, and Elo updates go to the test ratings
+-- table only. The real ratings table stays empty and ready.
+ns.TEST_SEASON = true
+ns.TEST_SEASON_TAG = "alpha"
 
 -- Printed in front of every chat line so you can see the addon is talking.
 local PREFIX = "|cff66ccffDuelBook:|r "
@@ -36,6 +44,15 @@ local DEFAULTS = {
     writtenAt = 0,
     timeSource = "",
     duelCountAtWrite = 0,
+  },
+  -- Real Elo rows. Left empty during the test season.
+  ratings = {},
+  -- Test-season Elo rows. The leaderboard reads this table while TEST_SEASON is true.
+  testRatings = {},
+  -- Tracks whether ratings have already been built from saved duel history.
+  ratingsMeta = {
+    builtFromHistory = false,
+    testBuiltFromHistory = false,
   },
   -- Reserved for the later tip module. Left empty on purpose.
   tipWindows = {},
@@ -207,6 +224,11 @@ local function PrintHelp()
   ns.Print("  /duelbook skips        show recently ignored duels")
   ns.Print("  /duelbook hear <line>  run one system-chat line through the capture code")
   ns.Print("  /duelbook cleartest    delete only the TEST duels")
+  ns.Print("  /duelbook show         open or close the main window")
+  ns.Print("  /duelbook ratings      print the leaderboard in chat")
+  ns.Print("  /duelbook rebuildratings  rebuild ratings from saved real duels")
+  ns.Print("  /duelbook resetratings confirm  clear the active ratings only")
+  ns.Print("  /duelbook resettest confirm  wipe test-season duels and test ratings")
 end
 
 -- Handle /duelbook and its subcommands.
@@ -284,6 +306,43 @@ local function OnSlash(msg)
     return
   end
 
+  if command == "show" then
+    if ns.ToggleMainWindow then
+      ns.ToggleMainWindow()
+    else
+      ns.Print("The window code is not loaded.")
+    end
+    return
+  end
+
+  if command == "ratings" then
+    if ns.PrintLeaderboard then
+      ns.PrintLeaderboard()
+    end
+    return
+  end
+
+  if command == "rebuildratings" then
+    if ns.RebuildRatings then
+      ns.RebuildRatings(false)
+    end
+    return
+  end
+
+  if command == "resetratings" then
+    if ns.ResetRatings then
+      ns.ResetRatings(string.lower(rest or ""))
+    end
+    return
+  end
+
+  if command == "resettest" then
+    if ns.ResetTestSeason then
+      ns.ResetTestSeason(string.lower(rest or ""))
+    end
+    return
+  end
+
   ns.Print("Unknown command. Type /duelbook for the list.")
 end
 
@@ -302,8 +361,14 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:SetScript("OnEvent", function(_, event, arg1)
   if event == "ADDON_LOADED" and arg1 == addonName then
     ns.InitDB()
+    if ns.InitRatings then
+      ns.InitRatings()
+    end
     if ns.InitCapture then
       ns.InitCapture()
+    end
+    if ns.InitUI then
+      ns.InitUI()
     end
     -- After /reload, PLAYER_LOGIN may already have fired. Report then too.
     if type(IsLoggedIn) == "function" and IsLoggedIn() then
@@ -313,8 +378,14 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if not ns.db then
       ns.InitDB()
     end
+    if ns.InitRatings then
+      ns.InitRatings()
+    end
     if ns.InitCapture then
       ns.InitCapture()
+    end
+    if ns.InitUI then
+      ns.InitUI()
     end
     ns.ReportPersistence()
     if ns.RememberVisibleUnits then

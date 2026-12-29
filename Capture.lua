@@ -489,10 +489,18 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
     timeSource = source,
     winnerLevel = winnerLevel,
     loserLevel = loserLevel,
+    -- isTest marks a fake /duelbook testduel row. Those never change ratings.
     isTest = isTest and true or false,
+    -- While the test season flag is on, every saved duel is stamped as test.
+    test = ns.TEST_SEASON and true or false,
+    season = ns.TEST_SEASON and (ns.TEST_SEASON_TAG or "alpha") or "release",
   }
   ns.SaveDuel(record)
   lastCounted = record
+  -- Step 3: update Elo ratings for real counted duels. TEST rows are ignored there.
+  if ns.ApplyRatedDuel then
+    ns.ApplyRatedDuel(record)
+  end
 
   local tag = ""
   if record.isTest then

@@ -2,8 +2,10 @@
 ## Title: DuelBook
 ## Notes: Level 60 duel tracker.
 ## Author: DuelBook
-## Version: 0.2.0-step2
+## Version: 0.3.0-step3
 ## SavedVariables: DuelBookDB
 
 Core.lua
+Rating.lua
 Capture.lua
+UI.lua
