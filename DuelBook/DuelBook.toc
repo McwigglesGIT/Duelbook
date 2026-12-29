@@ -1,0 +1,22 @@
+## Interface: 16001
+## Title: DuelBook
+## Notes: Level-bracket public duel tracker. Ranked Weekly and Leagues coming soon.
+## Author: DuelBook
+## Version: 0.7.7
+## SavedVariables: DuelBookDB
+
+Core.lua
+Bugs.lua
+Levels.lua
+Rating.lua
+Store.lua
+Capture.lua
+Comm.lua
+Rated.lua
+Match.lua
+UI.lua
+Toast.lua
+Minimap.lua
+Options.lua
+SelfTest.lua
+CommTest.lua

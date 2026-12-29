@@ -1,0 +1,31 @@
+name: Check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  luacheck-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: leafo/gh-actions-lua@v10
+        with:
+          luaVersion: "5.1"
+
+      - uses: leafo/gh-actions-luarocks@v4
+
+      - name: Install luacheck
+        run: luarocks install luacheck
+
+      - name: Luacheck
+        run: luacheck DuelBook tools --config .luacheckrc
+
+      - name: Offline Lua 5.1 tests
+        run: |
+          set -e
+          for test in tools/test_step2.lua tools/test_step3.lua tools/test_step4.lua tools/test_step5.lua tools/test_step6.lua tools/test_step7.lua tools/test_step7b.lua tools/test_step8.lua tools/test_step9.lua tools/test_step10.lua tools/test_step11.lua tools/test_setfont.lua; do
+            echo "Running $test"
+            lua "$test"
+          done

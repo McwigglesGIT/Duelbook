@@ -1,42 +1,68 @@
 # DuelBook
 
-A level-60 duel tracker for **WoW: Forever** (client 1.60.1, interface 16001).
+Duel ladder for World of Warcraft: Forever. Interface **16001**. Current version **0.7.7**.
 
-DuelBook listens for duel results in system chat, checks that both players are level 60, and saves the result on your computer. Ratings, a leaderboard and brackets are planned for later steps.
+DuelBook records nearby duels and keeps a Public Ladder for each level bracket. Ranked Weekly and Leagues are coming in Season 1.
 
-## Status
+## Features
 
-**Step 2: duel capture and storage. Alpha, in testing.**
-
-Not yet built: ratings, leaderboard, brackets, main window.
+- **Public Ladder** for each level bracket: 10-19, 20-29, 30-39, 40-49, 50-59, and 60. A duel counts only when both players are in the same bracket. Levels below 10 never count.
+- Elo starts at **1500**. Ratings show a `?` while they are provisional, for the first 20 games.
+- Only the first 3 duels between the same pair on a server day change ratings.
+- Victory and defeat banners show the result, the rating change, and play the announcer voice.
+- Ornate Alliance and Horde themes.
+- **Notifications** tab for addon notices.
+- Minimap button: left-click opens the window, right-click opens Options.
+- **Ranked Weekly** and **Leagues** are coming in Season 1. Those tabs stay locked until then.
 
 ## Install
 
-1. Download the code with the green **Code** button, then **Download ZIP**, and unzip it.
-2. Rename the unzipped folder to `DuelBook`. The file `DuelBook.toc` must sit directly inside it.
-3. Copy the `DuelBook` folder into `World of Warcraft/_forever_/Interface/AddOns/`.
-4. Start the Forever client, click **AddOns** at character select, and make sure DuelBook is enabled.
-5. Log in. You should see a DuelBook line in chat.
+### CurseForge app
+
+1. Open the CurseForge app and pick **WoW: Forever**.
+2. Search for **DuelBook** and install it.
+3. Fully restart the game.
+
+### Manual
+
+1. Download the release zip.
+2. Put the `DuelBook` folder in `World of Warcraft/_forever_/Interface/AddOns`.
+3. You should have `World of Warcraft/_forever_/Interface/AddOns/DuelBook/DuelBook.toc`.
+4. Fully restart the game. On the character screen, open **AddOns** and enable DuelBook.
 
 ## Commands
 
-- `/duelbook` shows the addon status.
-- `/duelbook debug` shows which duel text patterns your client uses.
+`/duelbook` and `/dbook` are the same command.
 
-## How it works
+| Command | What it does |
+| --- | --- |
+| `/duelbook` | Show the command list |
+| `/duelbook selftest` | Run the in-game checks |
+| `/duelbook minimap reset` | Put the minimap button back at its default spot |
+| `/duelbook notifications` | Open the Notifications tab |
 
-- Only duels where both players are level 60 are counted.
-- The game can't look up a player's level by name, so target or mouse over each duelist once before the duel ends. If DuelBook never saw a player, it can't confirm their level and ignores the duel.
-- You need to be near the duel to see its result line.
-- Data stays on your own computer.
+## Good to know
 
-## Known limits
+- Saved data stays on your PC. There is no DuelBook server.
+- DuelBook never touches gold or trades.
+- This is a test season. Ratings shown now reset at the official launch.
 
-- Early alpha. Expect bugs.
-- Not tested yet on every Forever build.
+## Bug reports
 
-## Feedback
+Open the [Issues](https://github.com/McwigglesGIT/Duelbook/issues) tab and use the bug report form.
 
-Found a bug? Open an issue on this page and include the exact error text from BugSack if you have it.
+In game, open Options, then **Copy bug report**, and paste that text into the form. If BugSack captured a Lua error, paste that text as well. Include the DuelBook version, the Forever client build, and what you were doing.
 
-See `STEP2.md` for full details of the Step 2 code.
+## For developers
+
+Developer notes are in [`docs/`](docs/). Offline Lua 5.1 tests and luacheck live in [`tools/`](tools/) and run in GitHub Actions.
+
+From the repo root:
+
+```
+luacheck DuelBook tools
+lua tools/test_step11.lua
+lua tools/test_setfont.lua
+```
+
+The drop-in addon folder is `DuelBook/`.
