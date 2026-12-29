@@ -8,7 +8,7 @@
 -- Public Elo lives in DuelBookDB.publicElo, split by season:
 --   publicElo.alpha    test-season ladder, shown while TEST_SEASON is true
 --   publicElo.release  full-release ladder, kept empty until the flag is flipped
--- ratedElo is reserved for a later step and is not updated yet.
+-- ratedElo is updated only by Rated.lua. Public rebuilds never write it.
 --
 -- While ns.TEST_SEASON is true, real captured duels update publicElo.alpha only.
 -- Fake /duelbook testduel rows (isTest = true) never change any ratings table.
@@ -17,6 +17,11 @@ local addonName, ns = ...
 
 ns.RATING_START = 1000
 ns.RATING_K = 32
+
+-- false: unconfirmed reported duels still update the Public Ladder, but are marked.
+-- true: only local captures and confirmed reports change ratings.
+-- Leave this false unless the owner later asks for confirmed-only ratings.
+ns.PUBLIC_LADDER_CONFIRMED_ONLY = false
 
 -- Round to the nearest whole number. Lua 5.1 has no math.round.
 local function RoundRating(value)
@@ -178,34 +183,23 @@ function ns.ApplyRatedDuel(record)
   if not record.winner or not record.loser then
     return false
   end
+  if not ns.ShouldCountDuelForLadder(record) then
+    return false
+  end
 
   if not ns.db then
     ns.InitRatings()
   end
 
+  -- Rebuild by time so a late or out-of-order report still lands in the same place
+  -- on every client.
+  ns.RebuildRatings(true)
+
   local ratingsTable = ns.GetActiveRatingsTable()
-  local winnerRow = ns.EnsurePlayerRating(record.winner, ratingsTable)
-  local loserRow = ns.EnsurePlayerRating(record.loser, ratingsTable)
-  local oldWinner = winnerRow.publicElo
-  local oldLoser = loserRow.publicElo
-  local newWinner, newLoser = ns.CalculateElo(oldWinner, oldLoser)
-
-  winnerRow.publicElo = newWinner
-  loserRow.publicElo = newLoser
-  winnerRow.rating = newWinner
-  loserRow.rating = newLoser
-  winnerRow.wins = (winnerRow.wins or 0) + 1
-  loserRow.losses = (loserRow.losses or 0) + 1
-
-  local stamp = record.serverTime or 0
-  winnerRow.lastDuelTime = stamp
-  loserRow.lastDuelTime = stamp
-
-  -- Store the rating change on the duel row so Recent Duels can show it.
-  record.winnerDelta = newWinner - oldWinner
-  record.loserDelta = newLoser - oldLoser
-  record.winnerElo = newWinner
-  record.loserElo = newLoser
+  local winnerRow = ratingsTable[record.winner]
+  local loserRow = ratingsTable[record.loser]
+  local newWinner = winnerRow and (winnerRow.publicElo or winnerRow.rating) or ns.RATING_START
+  local newLoser = loserRow and (loserRow.publicElo or loserRow.rating) or ns.RATING_START
 
   local label = "Ratings"
   if ns.TEST_SEASON then
@@ -219,9 +213,44 @@ function ns.ApplyRatedDuel(record)
   return true
 end
 
+-- True when this duel should change Public Ladder ratings.
+function ns.ShouldCountDuelForLadder(duel)
+  if not duel or IsFakeTestDuel(duel) or not duel.winner or not duel.loser then
+    return false
+  end
+  if ns.PUBLIC_LADDER_CONFIRMED_ONLY then
+    if duel.reported and duel.confirm ~= "confirmed" and not duel.localSeen then
+      return false
+    end
+  end
+  return true
+end
+
+-- Oldest first, then winner, then loser, so every client rebuilds the same way.
+local function SortedDuels(duels)
+  local list = {}
+  for i = 1, #duels do
+    list[i] = duels[i]
+  end
+  table.sort(list, function(a, b)
+    local ta = (a and a.serverTime) or 0
+    local tb = (b and b.serverTime) or 0
+    if ta ~= tb then
+      return ta < tb
+    end
+    local wa = tostring(a and a.winner or "")
+    local wb = tostring(b and b.winner or "")
+    if wa ~= wb then
+      return wa < wb
+    end
+    return tostring(a and a.loser or "") < tostring(b and b.loser or "")
+  end)
+  return list
+end
+
 -- Replay one duel into a ratings table. Fake testduel rows are skipped.
 local function ReplayDuel(duel, ratingsTable)
-  if not duel or IsFakeTestDuel(duel) or not duel.winner or not duel.loser then
+  if not ns.ShouldCountDuelForLadder(duel) then
     return false
   end
   local winnerRow = ns.EnsurePlayerRating(duel.winner, ratingsTable)
@@ -255,7 +284,7 @@ function ns.RebuildRatings(quiet)
   end
 
   local counted = 0
-  local duels = ns.db.duels or {}
+  local duels = SortedDuels(ns.db.duels or {})
 
   if ns.TEST_SEASON then
     ns.db.publicElo.alpha = {}
@@ -375,7 +404,14 @@ function ns.ResetTestSeason(confirmWord)
   end
   ns.db.ratingsMeta.testBuiltFromHistory = true
 
+  if ns.ClearRatedSeasonData then
+    ns.ClearRatedSeasonData()
+  elseif type(ns.db.ratedElo) == "table" then
+    ns.db.ratedElo.alpha = {}
+  end
+
   ns.Print("Removed " .. removed .. " test-season duel(s) and cleared test ratings.")
+  ns.Print("Rated test-season ratings and today's rated list were also cleared.")
   ns.Print("Real ratings were not changed. Rows left in the duel list: " .. #kept .. ".")
   if ns.RefreshUI then
     ns.RefreshUI()
@@ -400,6 +436,7 @@ function ns.GetLeaderboard()
         wins = row.wins or 0,
         losses = row.losses or 0,
         lastDuelTime = row.lastDuelTime or 0,
+        classFile = ns.GetClass and ns.GetClass(name) or nil,
       }
     end
   end

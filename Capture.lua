@@ -335,6 +335,12 @@ function ns.RememberUnit(unit)
   if ns.SaveLevel then
     ns.SaveLevel(name, level, unit)
   end
+  if type(UnitClass) == "function" and ns.SaveClass then
+    local _, classFile = ns.SafeCall(UnitClass, unit)
+    if type(classFile) == "string" and classFile ~= "" then
+      ns.SaveClass(name, classFile)
+    end
+  end
 
   -- Also remember the first word, but only as a weaker fallback key.
   -- Lookup still prefers the full name.
@@ -509,6 +515,28 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
     return false
   end
 
+  -- A reported copy of the same duel may already be saved. Merge, do not count twice.
+  if not isTest and ns.FindMatchingDuel then
+    local existing = ns.FindMatchingDuel(winner, loser, outcome, stamp)
+    if existing then
+      existing.localSeen = true
+      existing.winnerLevel = winnerLevel
+      existing.loserLevel = loserLevel
+      if ns.MarkLocalDuel then
+        ns.MarkLocalDuel(existing)
+      end
+      lastCounted = existing
+      if ns.BroadcastDuel then
+        ns.BroadcastDuel(existing)
+      end
+      if ns.OnLocalRatedDuel then
+        ns.SafeHandler("rated local merge", ns.OnLocalRatedDuel, existing)
+      end
+      ns.Print("Merged a local result with a duel that was already reported.")
+      return true
+    end
+  end
+
   local record = {
     winner = winner,
     loser = loser,
@@ -522,12 +550,24 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
     -- While the test season flag is on, every saved duel is stamped as test.
     test = ns.TEST_SEASON and true or false,
     season = ns.TEST_SEASON and (ns.TEST_SEASON_TAG or "alpha") or "release",
+    localSeen = not isTest,
+    reported = false,
+    confirm = "local",
   }
+  if ns.MakeDuelId then
+    record.id = ns.MakeDuelId(winner, loser, outcome, stamp)
+  end
   ns.SaveDuel(record)
   lastCounted = record
   -- Step 3: update Elo ratings for real counted duels. TEST rows are ignored there.
   if ns.ApplyRatedDuel then
     ns.ApplyRatedDuel(record)
+  end
+  if not isTest and ns.BroadcastDuel then
+    ns.BroadcastDuel(record)
+  end
+  if not isTest and ns.OnLocalRatedDuel then
+    ns.SafeHandler("rated local", ns.OnLocalRatedDuel, record)
   end
 
   local tag = ""

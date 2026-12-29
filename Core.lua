@@ -3,6 +3,9 @@
 -- Step 2: hand chat, login, and slash commands to the capture code.
 -- Step 3: start ratings and the main window, and add /duelbook show.
 -- Step 4: migrate ratings to publicElo, start level lookup, and add commtest.
+-- Step 5: window scale, share on/off, and start the sharing code.
+-- Step 6: event log, rated sign-up, challenges, and rated Elo.
+-- Step 7: automatic matchmaking, match acks, and the 0.6.0 window polish.
 --
 -- This file does not move gold or open a trade window.
 
@@ -12,8 +15,10 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.4.0-step4"
-ns.SCHEMA_VERSION = 2
+ns.ADDON_VERSION = "0.6.0"
+ns.VERSION = "0.6.0"
+ns.SCHEMA_VERSION = 5
+ns.EVENT_LOG_MAX = 200
 ns.REQUIRED_LEVEL = 60
 
 -- Test season is on until the full release.
@@ -40,7 +45,20 @@ local DEFAULTS = {
     window = {},
     -- Minimap button angle in degrees.
     minimapAngle = 45,
+    -- Window scale from /duelbook scale. 1 is the normal size.
+    windowScale = 1,
+    -- Sharing is on unless the player types /duelbook share off.
+    shareEnabled = true,
+    -- Last detected transport: addon, channel, or none. Empty until checked.
+    transport = "",
+    -- Daily rated reset, server time. Default 18:00.
+    ratedResetHour = 18,
+    ratedResetMinute = 0,
   },
+  -- Capped ring buffer of rated events and handler errors.
+  eventLog = {},
+  -- Class file names learned from units, /who, or a login announce.
+  classCache = {},
   -- Counted level-60 duels, oldest first.
   duels = {},
   -- Persistence-test marker. Written only by /duelbook persisttest.
@@ -57,11 +75,23 @@ local DEFAULTS = {
     alpha = {},
     release = {},
   },
-  -- Reserved for a later rated ladder. Not used yet.
+  -- Rated Elo, separate from public Elo. Test season uses ratedElo.alpha.
   ratedElo = {
     alpha = {},
     release = {},
   },
+  -- Today's shared rated sign-up list.
+  ratedSignups = {},
+  -- Rated duel reports and their confirm / disputed / unconfirmed status.
+  ratedDuels = {},
+  -- Accepted challenges, used only as history. Credit follows the owner spec.
+  ratedChallenges = {},
+  -- Pair counts since the last daily reset, to limit boosting.
+  ratedPairCounts = {},
+  -- Automatic matchmaking rows, acks, and the frozen round snapshot.
+  ratedMatches = {},
+  ratedMatchAcks = {},
+  ratedMatchSnapshot = {},
   -- Old step 3 tables are kept after migration so no saved row is thrown away.
   ratings = {},
   testRatings = {},
@@ -138,6 +168,78 @@ function ns.Debug(text)
   if ns.db and ns.db.settings and ns.db.settings.debug then
     ns.Print("|cffaaaaaa" .. tostring(text) .. "|r")
   end
+end
+
+-- Append one line to the capped event log. Oldest rows fall off at 200.
+function ns.LogEvent(kind, text)
+  if not ns.db then
+    return
+  end
+  if type(ns.db.eventLog) ~= "table" then
+    ns.db.eventLog = {}
+  end
+  local stamp = ns.Now()
+  ns.db.eventLog[#ns.db.eventLog + 1] = {
+    time = stamp,
+    kind = tostring(kind or "event"),
+    text = tostring(text or ""),
+  }
+  while #ns.db.eventLog > (ns.EVENT_LOG_MAX or 200) do
+    table.remove(ns.db.eventLog, 1)
+  end
+end
+
+-- Run a handler safely. Errors go to the event log and never become a Lua popup
+-- from this wrapper.
+function ns.SafeHandler(name, fn, ...)
+  if type(fn) ~= "function" then
+    return false
+  end
+  local ok, result = pcall(fn, ...)
+  if not ok then
+    ns.LogEvent("error", tostring(name) .. ": " .. tostring(result))
+    ns.Debug("Handler error in " .. tostring(name) .. ": " .. tostring(result))
+    return false
+  end
+  if result == nil then
+    return true
+  end
+  return result
+end
+
+function ns.PrintEventLog(rest)
+  if not ns.db then
+    ns.InitDB()
+  end
+  local log = ns.db.eventLog or {}
+  local want = tonumber(rest) or 20
+  if want < 1 then
+    want = 1
+  end
+  if want > 200 then
+    want = 200
+  end
+  if #log == 0 then
+    ns.Print("Event log is empty.")
+    return
+  end
+  local first = #log - want + 1
+  if first < 1 then
+    first = 1
+  end
+  ns.Print("Event log " .. first .. "-" .. #log .. " of " .. #log .. ":")
+  for i = first, #log do
+    local row = log[i]
+    ns.Print("  " .. ns.FormatTime(row.time) .. " [" .. tostring(row.kind) .. "] " .. tostring(row.text))
+  end
+end
+
+function ns.ClearEventLog()
+  if not ns.db then
+    ns.InitDB()
+  end
+  ns.db.eventLog = {}
+  ns.Print("Event log cleared.")
 end
 
 -- Current time as a number, plus the name of the clock that produced it.
@@ -228,9 +330,46 @@ function ns.MigrateDB()
   CopySeasonRatings(ns.db.testRatings, ns.db.publicElo.alpha)
   CopySeasonRatings(ns.db.ratings, ns.db.publicElo.release)
 
+  if type(ns.db.classCache) ~= "table" then
+    ns.db.classCache = {}
+  end
+  if type(ns.db.eventLog) ~= "table" then
+    ns.db.eventLog = {}
+  end
+  if type(ns.db.ratedSignups) ~= "table" then
+    ns.db.ratedSignups = {}
+  end
+  if type(ns.db.ratedDuels) ~= "table" then
+    ns.db.ratedDuels = {}
+  end
+  if type(ns.db.ratedChallenges) ~= "table" then
+    ns.db.ratedChallenges = {}
+  end
+  if type(ns.db.ratedPairCounts) ~= "table" then
+    ns.db.ratedPairCounts = {}
+  end
+  if type(ns.db.ratedMatches) ~= "table" then
+    ns.db.ratedMatches = {}
+  end
+  if type(ns.db.ratedMatchAcks) ~= "table" then
+    ns.db.ratedMatchAcks = {}
+  end
+  if type(ns.db.ratedMatchSnapshot) ~= "table" then
+    ns.db.ratedMatchSnapshot = {}
+  end
+  if type(ns.db.settings) ~= "table" then
+    ns.db.settings = {}
+  end
+  if ns.db.settings.shareEnabled == nil then
+    ns.db.settings.shareEnabled = true
+  end
+  if ns.db.settings.windowScale == nil then
+    ns.db.settings.windowScale = 1
+  end
+
   local version = ns.db.schemaVersion or 1
-  if version < 2 then
-    ns.db.schemaVersion = 2
+  if version < ns.SCHEMA_VERSION then
+    ns.db.schemaVersion = ns.SCHEMA_VERSION
   end
 end
 
@@ -306,6 +445,15 @@ local function PrintHelp()
   ns.Print("  /duelbook resettest confirm  wipe test-season duels and test ratings")
   ns.Print("  /duelbook commtest     check addon messages and a custom channel")
   ns.Print("  /duelbook pending      show duels waiting for a level")
+  ns.Print("  /duelbook scale <0.7 to 1.3>  resize the window")
+  ns.Print("  /duelbook share on|off turn sharing on or off")
+  ns.Print("  /duelbook rated        open the Rated tab")
+  ns.Print("  /duelbook signup       sign up for today's rated duels")
+  ns.Print("  /duelbook withdraw     leave today's rated list")
+  ns.Print("  /duelbook resettime HH:MM  set the daily rated reset")
+  ns.Print("  /duelbook log [n]      show the event log")
+  ns.Print("  /duelbook log clear    empty the event log")
+  ns.Print("  /duelbook match        show the current rated match")
 end
 
 -- Handle /duelbook and its subcommands.
@@ -330,6 +478,7 @@ local function OnSlash(msg)
     if ns.PrintWhoDebug then
       ns.PrintWhoDebug()
     end
+    ns.Print("Version: " .. tostring(ns.VERSION or ns.ADDON_VERSION))
     ns.db.settings.debug = not ns.db.settings.debug
     if ns.db.settings.debug then
       ns.Print("Debug lines are ON. Ignored duels will explain why.")
@@ -439,6 +588,72 @@ local function OnSlash(msg)
     return
   end
 
+  if command == "scale" then
+    if ns.SetWindowScale then
+      ns.SetWindowScale(rest)
+    else
+      ns.Print("The window code is not loaded.")
+    end
+    return
+  end
+
+  if command == "share" then
+    if ns.SetShareEnabled then
+      ns.SetShareEnabled(string.lower(rest or ""))
+    else
+      ns.Print("The sharing code is not loaded.")
+    end
+    return
+  end
+
+  if command == "rated" then
+    if ns.ShowRatedTab then
+      ns.ShowRatedTab()
+    else
+      ns.Print("The rated code is not loaded.")
+    end
+    return
+  end
+
+  if command == "signup" then
+    if ns.RatedSignup then
+      ns.SafeHandler("signup", ns.RatedSignup)
+    end
+    return
+  end
+
+  if command == "withdraw" then
+    if ns.RatedWithdraw then
+      ns.SafeHandler("withdraw", ns.RatedWithdraw)
+    end
+    return
+  end
+
+  if command == "resettime" then
+    if ns.SetRatedResetTime then
+      ns.SetRatedResetTime(rest)
+    end
+    return
+  end
+
+  if command == "match" then
+    if ns.PrintMyMatch then
+      ns.PrintMyMatch()
+    else
+      ns.Print("The matchmaking code is not loaded.")
+    end
+    return
+  end
+
+  if command == "log" then
+    if string.lower(rest or "") == "clear" then
+      ns.ClearEventLog()
+    else
+      ns.PrintEventLog(rest)
+    end
+    return
+  end
+
   ns.Print("Unknown command. Type /duelbook for the list.")
 end
 
@@ -467,6 +682,15 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if ns.InitCapture then
       ns.InitCapture()
     end
+    if ns.InitComm then
+      ns.InitComm()
+    end
+    if ns.InitRated then
+      ns.InitRated()
+    end
+    if ns.InitMatch then
+      ns.InitMatch()
+    end
     if ns.InitUI then
       ns.InitUI()
     end
@@ -489,6 +713,15 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if ns.InitCapture then
       ns.InitCapture()
     end
+    if ns.InitComm then
+      ns.InitComm()
+    end
+    if ns.InitRated then
+      ns.InitRated()
+    end
+    if ns.InitMatch then
+      ns.InitMatch()
+    end
     if ns.InitUI then
       ns.InitUI()
     end
@@ -499,12 +732,24 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if ns.RememberVisibleUnits then
       ns.RememberVisibleUnits()
     end
+    if ns.OnShareLogin then
+      ns.OnShareLogin()
+    end
+    if ns.OnRatedLogin then
+      ns.SafeHandler("rated login", ns.OnRatedLogin)
+    end
+    if ns.OnMatchLogin then
+      ns.SafeHandler("match login", ns.OnMatchLogin)
+    end
   else
     if ns.HandleCaptureEvent then
       ns.HandleCaptureEvent(event, arg1)
     end
     if ns.HandleLevelEvent then
       ns.HandleLevelEvent(event, arg1)
+    end
+    if ns.HandleShareEvent then
+      ns.HandleShareEvent(event, ...)
     end
     if ns.HandleCommEvent then
       ns.HandleCommEvent(event, ...)

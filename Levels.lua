@@ -270,18 +270,23 @@ end
 
 -- Read one who-list row. Classic GetWhoInfo returns values; some clients return a table.
 local function ReadWhoRow(index)
-  local whoName, whoLevel
+  local whoName, whoLevel, whoClass
   if type(GetWhoInfo) == "function" then
-    local a, b, c = ns.SafeCall(GetWhoInfo, index)
-    if type(a) == "table" then
-      whoName = a.fullName or a.name
-      whoLevel = a.level
-    else
-      -- Classic GetWhoInfo: name, guild, level
-      whoName = a
-      whoLevel = c
-      if type(whoLevel) ~= "number" and type(b) == "number" then
-        whoLevel = b
+    -- SafeCall only keeps four returns. Who rows need the fifth value (class).
+    local ok, a, b, c, _, e = pcall(GetWhoInfo, index)
+    if ok and not (ns.IsSecret and (ns.IsSecret(a) or ns.IsSecret(c))) then
+      if type(a) == "table" then
+        whoName = a.fullName or a.name
+        whoLevel = a.level
+        whoClass = a.filename or a.classFile or a.classStr
+      else
+        -- Classic GetWhoInfo: name, guild, level, race, class
+        whoName = a
+        whoLevel = c
+        whoClass = e
+        if type(whoLevel) ~= "number" and type(b) == "number" then
+          whoLevel = b
+        end
       end
     end
   elseif C_FriendList and type(C_FriendList.GetWhoInfo) == "function" then
@@ -289,9 +294,10 @@ local function ReadWhoRow(index)
     if type(info) == "table" then
       whoName = info.fullName or info.name
       whoLevel = info.level
+      whoClass = info.filename or info.classFile or info.classStr
     end
   end
-  return whoName, whoLevel
+  return whoName, whoLevel, whoClass
 end
 
 -- Read /who results from the who-list API, not from chat.
@@ -310,13 +316,16 @@ local function ReadWhoResults()
   local matchedWanted = false
 
   for i = 1, count do
-    local whoName, whoLevel = ReadWhoRow(i)
+    local whoName, whoLevel, whoClass = ReadWhoRow(i)
     whoName = ns.NormalizeName and ns.NormalizeName(whoName) or whoName
     if whoName and type(whoLevel) == "number" and whoLevel > 0 then
       ns.SaveLevel(whoName, whoLevel, "who")
       ns.whoStatus.lastResult = whoName .. " = " .. tostring(whoLevel)
       if ns.RememberWhoLevel then
         ns.RememberWhoLevel(whoName, whoLevel)
+      end
+      if whoClass and ns.SaveClass then
+        ns.SaveClass(whoName, whoClass)
       end
       if wanted and whoName == wanted then
         matchedWanted = true
@@ -327,11 +336,14 @@ local function ReadWhoResults()
   -- One result for an exact-name query is that player, even if the API
   -- returned only a first name.
   if wanted and not matchedWanted and count == 1 then
-    local _, whoLevel = ReadWhoRow(1)
+    local _, whoLevel, whoClass = ReadWhoRow(1)
     if type(whoLevel) == "number" and whoLevel > 0 then
       ns.SaveLevel(wanted, whoLevel, "who")
       if ns.RememberWhoLevel then
         ns.RememberWhoLevel(wanted, whoLevel)
+      end
+      if whoClass and ns.SaveClass then
+        ns.SaveClass(wanted, whoClass)
       end
       ns.whoStatus.lastResult = wanted .. " = " .. tostring(whoLevel)
       matchedWanted = true
@@ -509,6 +521,12 @@ function ns.InitLevels()
     end
     if ns.TickCommTest then
       ns.TickCommTest()
+    end
+    if ns.TickShare then
+      ns.TickShare()
+    end
+    if ns.TickRated then
+      ns.SafeHandler("rated tick", ns.TickRated)
     end
   end)
 end

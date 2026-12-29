@@ -1,0 +1,5 @@
+<Bindings>
+  <Binding name="DUELBOOK_TOGGLE" header="DUELBOOK">
+    if DuelBook_Toggle then DuelBook_Toggle() end
+  </Binding>
+</Bindings>

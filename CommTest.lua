@@ -1,6 +1,6 @@
 -- DuelBook CommTest.lua
--- Capability test only. This does not share duel results.
--- /duelbook commtest checks whether addon messages and a custom channel work.
+-- /duelbook commtest detects which sharing transport this client can use.
+-- It re-checks every time it is run, then stores the result.
 
 local addonName, ns = ...
 
@@ -10,6 +10,10 @@ local commReady = false
 local waiting = false
 local waitLeft = 0
 local received = {}
+local sendOk = {
+  addon = false,
+  channel = false,
+}
 
 local function Note(text)
   ns.Print(text)
@@ -20,8 +24,6 @@ local function HasPrefixRegistered()
     local ok = pcall(RegisterAddonMessagePrefix, PREFIX)
     return ok
   end
-  -- C_ChatInfo is checked later as a read-only existence test. It is not called.
-  -- Older clients receive addon messages without a prefix register call.
   return type(SendAddonMessage) == "function"
 end
 
@@ -51,13 +53,46 @@ function ns.HandleCommEvent(event, prefix, message, channel, sender)
   if not waiting then
     return
   end
-  if event == "CHAT_MSG_ADDON" and prefix == PREFIX then
+  if event == "CHAT_MSG_ADDON" and (prefix == PREFIX or prefix == (ns.SHARE_PREFIX or "DuelBook5")) then
     received.addon = true
     received.addonFrom = tostring(sender) .. " / " .. tostring(channel)
     received.addonText = tostring(message)
   elseif event == "CHAT_MSG_CHANNEL" then
     received.channel = true
   end
+end
+
+local function FinishCommTest()
+  waiting = false
+  local addonWorks = (type(SendAddonMessage) == "function") and (sendOk.addon or received.addon)
+  local channelWorks = sendOk.channel or received.channel
+  local chosen = "none"
+  if addonWorks then
+    chosen = "addon"
+  elseif channelWorks then
+    chosen = "channel"
+  end
+  if ns.db and ns.db.settings then
+    ns.db.settings.transport = chosen
+  end
+
+  Note("Comm test results:")
+  Note("  SendAddonMessage works: " .. tostring(addonWorks and true or false))
+  Note("  hidden custom channel works: " .. tostring(channelWorks and true or false))
+  Note("  addon message received: " .. tostring(received.addon and true or false))
+  if received.addonFrom then
+    Note("  addon from: " .. received.addonFrom)
+  end
+  Note("  custom channel message seen: " .. tostring(received.channel and true or false))
+  if chosen == "addon" then
+    Note("Sharing will use SendAddonMessage (party, raid, guild).")
+    Note("Addon messages do not reach strangers who are not grouped or guilded.")
+  elseif chosen == "channel" then
+    Note("Sharing will use the hidden custom channel.")
+  else
+    Note("Neither transport worked. Sharing stays off. No fake sharing is built.")
+  end
+  Note("A second account can run /duelbook commtest at the same time to see a cross-client receive.")
 end
 
 function ns.TickCommTest()
@@ -68,23 +103,17 @@ function ns.TickCommTest()
   if waitLeft > 0 then
     return
   end
-  waiting = false
-  Note("Comm test results:")
-  Note("  addon message received: " .. tostring(received.addon and true or false))
-  if received.addonFrom then
-    Note("  addon from: " .. received.addonFrom)
-  end
-  Note("  custom channel message seen: " .. tostring(received.channel and true or false))
-  Note("A second account can run /duelbook commtest at the same time to see a cross-client receive.")
+  FinishCommTest()
 end
 
 function ns.StartCommTest()
   ns.InitCommTest()
   received = {}
+  sendOk = { addon = false, channel = false }
   waiting = true
   waitLeft = 8
 
-  Note("Comm capability test (no sharing feature):")
+  Note("Comm capability test:")
   Note("  SendAddonMessage exists: " .. tostring(type(SendAddonMessage) == "function"))
   local chatInfoSend = C_ChatInfo and type(C_ChatInfo.SendAddonMessage) == "function"
   local chatInfoRegister = C_ChatInfo and type(C_ChatInfo.RegisterAddonMessagePrefix) == "function"
@@ -103,6 +132,9 @@ function ns.StartCommTest()
     local target = tries[i][2]
     if channel ~= "WHISPER" or target then
       local ok, err, api = SendTest(channel, target)
+      if ok then
+        sendOk.addon = true
+      end
       Note("  send " .. channel .. " via " .. tostring(api) .. ": " .. tostring(ok) .. (err and (not ok) and (" (" .. tostring(err) .. ")") or ""))
     end
   end
@@ -117,7 +149,21 @@ function ns.StartCommTest()
   end
   Note("  join custom channel '" .. CHANNEL .. "': " .. tostring(joined))
   if joined and type(SendChatMessage) == "function" then
-    pcall(SendChatMessage, "DuelBook commtest", "CHANNEL", nil, CHANNEL)
+    local channelId = CHANNEL
+    if type(GetChannelName) == "function" then
+      local id = ns.SafeCall(GetChannelName, CHANNEL)
+      if id then
+        channelId = id
+      end
+    end
+    local ok = pcall(SendChatMessage, "DuelBook commtest", "CHANNEL", nil, channelId)
+    sendOk.channel = ok and true or false
+    Note("  send custom channel: " .. tostring(ok))
+  end
+
+  -- Store a first guess now. FinishCommTest writes the checked result.
+  if ns.DetectTransport then
+    ns.DetectTransport()
   end
 
   Note("Waiting a few seconds to see if a test message comes back...")
