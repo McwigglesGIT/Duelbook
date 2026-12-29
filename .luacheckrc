@@ -1,7 +1,7 @@
 -- Luacheck settings for DuelBook.
 -- WoW runs Lua 5.1 and provides its own globals (CreateFrame, UnitLevel, and so on).
 std = "lua51"
-exclude_files = { "tools/extract_bugs.py", "tools/make_mock_070.py", "tools/make_mock_071.py", "tools/make_mock_072.py", "tools/make_corners.py" }
+exclude_files = { "tools/extract_bugs.py", "tools/make_mock_070.py", "tools/make_mock_071.py", "tools/make_mock_072.py", "tools/make_mock_075.py", "tools/make_corners.py" }
 max_line_length = false
 codes = true
 
@@ -65,6 +65,10 @@ read_globals = {
   "GetCursorPosition",
   "IsMouseButtonDown",
   "PlaySound",
+  "PlaySoundFile",
+  "SOUNDKIT",
+  "InCombatLockdown",
+  "UnitAffectingCombat",
   "FlashClientIcon",
   "seterrorhandler",
   "geterrorhandler",
@@ -114,6 +118,58 @@ files["tools/test_step2.lua"] = {
     "DUEL_WINNER_RETREAT",
     "DUEL_REQUESTED",
     "DUEL_COUNTDOWN",
+  },
+}
+
+files["tools/client_stub.lua"] = {
+  ignore = { "121", "122" },
+}
+
+files["tools/test_step11.lua"] = {
+  ignore = { "212", "122" },
+  globals = {
+    "DuelBookDB",
+    "SlashCmdList",
+    "DEFAULT_CHAT_FRAME",
+    "CreateFrame",
+    "GetServerTime",
+    "GetTime",
+    "GetBuildInfo",
+    "IsLoggedIn",
+    "GetZoneText",
+    "UnitExists",
+    "UnitIsPlayer",
+    "UnitLevel",
+    "UnitName",
+    "UnitClass",
+    "UnitFactionGroup",
+    "UnitAffectingCombat",
+    "InCombatLockdown",
+    "DUEL_WINNER_KNOCKOUT",
+    "DUEL_WINNER_RETREAT",
+    "DUEL_REQUESTED",
+    "DUEL_COUNTDOWN",
+    "UIParent",
+    "UISpecialFrames",
+    "GameFontNormal",
+    "GameFontNormalLarge",
+    "GameFontNormalSmall",
+    "GameFontHighlight",
+    "GameFontHighlightSmall",
+    "GameFontDisable",
+    "SendAddonMessage",
+    "RegisterAddonMessagePrefix",
+    "JoinChannelByName",
+    "SendChatMessage",
+    "GetChannelName",
+    "GetNumPartyMembers",
+    "GetNumRaidMembers",
+    "GetGuildInfo",
+    "Minimap",
+    "GetCursorPosition",
+    "IsMouseButtonDown",
+    "PlaySound",
+    "PlaySoundFile",
   },
 }
 

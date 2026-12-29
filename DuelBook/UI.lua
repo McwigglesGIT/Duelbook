@@ -1,5 +1,5 @@
 -- DuelBook UI.lua
--- 0.7.2 window: level-bracket filters and faction PvP theming.
+-- 0.7.5 window: fitted ladder, locked Ranked and Leagues, and faction polish.
 --
 -- One outer frame, spacing and thin dividers, and flat rows.
 -- Panels use CreateTexture solid fills. Chamfered corners use small alpha TGAs.
@@ -13,30 +13,32 @@ local addonName, ns = ...
 
 -- Layout constants. Tweak these first when the window needs a nudge.
 local WINDOW_W = 460
-local WINDOW_H = 660
+local WINDOW_H = 488
+local WINDOW_MIN_H = 420
+local WINDOW_MAX_H = 560
 local PAD = 16
-local NAV_H = 48
+local NAV_H = 32
 local PRIMARY_H = 36
-local INFO_H = 50
+local INFO_H = 20
 local ROW_H = 22
 local CARD_H = 34
 local SECTION_H = 16
-local GUTTER_W = 10
+local GUTTER_W = 8
 local TOP_H = 28
-local TITLE_H = 26
+local TITLE_H = 24
 local SUB_H = 16
 local PILL_H = 20
 local CONTENT_X = PAD
-local CONTENT_W = WINDOW_W - (PAD * 2) - GUTTER_W - 6
+local CONTENT_W = WINDOW_W - (PAD * 2) - GUTTER_W - 4
 local LADDER_MAX_ROWS = 12
-local RECENT_MAX_ROWS = 14
+local RECENT_MAX_ROWS = 12
 local SIGNUP_ROWS = 4
 local RATED_LADDER_ROWS = 3
 local RATED_RECENT_ROWS = 2
 local LIVE_INTERVAL = 0.5
 -- Header band holds the DuelBook title and the cog/close buttons.
 -- Pauldrons overlap only this band, and only at the outer corners.
-local HEADER_BAND = 36
+local HEADER_BAND = 32
 local ZONE_H = 16
 local ARMOUR_TOP = 0
 local CHAMFER = 12
@@ -44,12 +46,13 @@ local BUTTON_CUT = 6
 local NOTIFY_ROWS = 12
 
 -- Ladder columns, measured from the left of the content area.
-local COL_RANK_X, COL_RANK_W = 4, 28
-local COL_EMBLEM_X = 32
-local COL_NAME_X, COL_NAME_W = 54, 176
-local COL_W_X, COL_W_W = 238, 36
-local COL_L_X, COL_L_W = 278, 36
-local COL_RATING_X, COL_RATING_W = 318, 90
+local COL_RANK_X, COL_RANK_W = 4, 18
+local COL_EMBLEM_X = 24
+local COL_NAME_X, COL_NAME_W = 44, 248
+local COL_W_X, COL_W_W = 292, 28
+local COL_L_X, COL_L_W = 320, 28
+local COL_RATING_X, COL_RATING_W = 348, 64
+local ROW_GAP = 2
 
 -- Recent columns.
 local COL_STATUS_X, COL_STATUS_W = 4, 16
@@ -115,6 +118,7 @@ local L = {
   WINDOW_W = WINDOW_W, WINDOW_H = WINDOW_H, PAD = PAD, NAV_H = NAV_H,
   PRIMARY_H = PRIMARY_H, INFO_H = INFO_H, ROW_H = ROW_H, CARD_H = CARD_H,
   SECTION_H = SECTION_H, GUTTER_W = GUTTER_W, TOP_H = TOP_H, TITLE_H = TITLE_H,
+  ROW_GAP = ROW_GAP,
   SUB_H = SUB_H, PILL_H = PILL_H, CONTENT_X = CONTENT_X, CONTENT_W = CONTENT_W,
   LADDER_MAX_ROWS = LADDER_MAX_ROWS, RECENT_MAX_ROWS = RECENT_MAX_ROWS,
   SIGNUP_ROWS = SIGNUP_ROWS, RATED_LADDER_ROWS = RATED_LADDER_ROWS,
@@ -271,10 +275,10 @@ end
 
 local function MakeLabel(parent, fontObject, size)
   local label = parent:CreateFontString(nil, "OVERLAY")
-  if fontObject and label.SetFontObject then
-    label:SetFontObject(fontObject)
-  elseif label.SetFont then
+  if label.SetFont then
     label:SetFont("Fonts\\FRIZQT__.TTF", size or 12, "")
+  elseif fontObject and label.SetFontObject then
+    label:SetFontObject(fontObject)
   end
   if label.SetJustifyH then
     label:SetJustifyH("LEFT")
@@ -321,14 +325,17 @@ local function ClassRGB(classFile)
   return C_TEXT[1], C_TEXT[2], C_TEXT[3]
 end
 
-local function ShowTip(owner, text)
+local function ShowTip(owner, text, body)
   if not text or text == "" then
     return
   end
   if GameTooltip and GameTooltip.SetOwner then
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     if GameTooltip.SetText then
-      GameTooltip:SetText(text, 1, 1, 1)
+      GameTooltip:SetText(text, 1, 0.82, 0.28)
+    end
+    if body and GameTooltip.AddLine then
+      GameTooltip:AddLine(body, 0.90, 0.86, 0.78, true)
     end
     if GameTooltip.Show then
       GameTooltip:Show()
@@ -604,29 +611,32 @@ end
 
 local function MakeIconButton(parent, paths, tip)
   local button = CreateFrame("Button", nil, parent)
-  button:SetWidth(22)
-  button:SetHeight(22)
+  button:SetWidth(20)
+  button:SetHeight(20)
   button.tipText = tip
   if button.CreateTexture then
-    button.bg = button:CreateTexture(nil, "BACKGROUND")
-    button.bg:SetAllPoints(button)
-    SetSolid(button.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
     button.icon = button:CreateTexture(nil, "ARTWORK")
-    button.icon:SetWidth(12)
-    button.icon:SetHeight(12)
+    button.icon:SetWidth(14)
+    button.icon:SetHeight(14)
     button.icon:SetPoint("CENTER", button, "CENTER", 0, 0)
-    PaintFirst(button.icon, paths, C_TEXT[1], C_TEXT[2], C_TEXT[3], 1)
+    PaintFirst(button.icon, paths, C_MUTED[1], C_MUTED[2], C_MUTED[3], 1)
   end
   button:SetScript("OnEnter", function(self)
-    if self.bg then
-      SetSolid(self.bg, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
+    if self.icon and self.icon.SetVertexColor then
+      pcall(self.icon.SetVertexColor, self.icon, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    end
+    if self.xLabel then
+      ColorLabel(self.xLabel, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
     end
     ShowTip(self, self.tipText)
   end)
   button:SetScript("OnLeave", function(self)
     HideTip()
-    if self.bg then
-      SetSolid(self.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    if self.icon and self.icon.SetVertexColor then
+      pcall(self.icon.SetVertexColor, self.icon, C_MUTED[1], C_MUTED[2], C_MUTED[3], 1)
+    end
+    if self.xLabel then
+      ColorLabel(self.xLabel, C_MUTED[1], C_MUTED[2], C_MUTED[3])
     end
   end)
   return button
@@ -635,8 +645,8 @@ end
 local function MakeHeader(parent)
   local header = CreateFrame("Frame", nil, parent)
   -- Content starts below the header band. Pauldrons do not reach this area.
-  header:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -(HEADER_BAND + 8))
-  header:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, -(HEADER_BAND + 8))
+  header:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -(HEADER_BAND + 4))
+  header:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, -(HEADER_BAND + 4))
   header:SetHeight(ZONE_H + 8 + TITLE_H + 4 + SUB_H)
 
   header.pill = MakePanel(header, C_CARD[1], C_CARD[2], C_CARD[3], 0)
@@ -654,13 +664,13 @@ local function MakeHeader(parent)
   header.pill.label:SetText("Test season")
   ColorLabel(header.pill.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
 
-  header.title = MakeLabel(header, Font("title"), 16)
+  header.title = MakeLabel(header, Font("header"), 15)
   header.title:SetPoint("TOPLEFT", header, "TOPLEFT", 0, -(ZONE_H + 8))
   header.title:SetText("Public Ladder")
   ColorLabel(header.title, C_TEXT[1], C_TEXT[2], C_TEXT[3])
 
-  header.sub = MakeLabel(header, Font("muted"), 11)
-  header.sub:SetPoint("TOPLEFT", header.title, "BOTTOMLEFT", 0, -4)
+  header.sub = MakeLabel(header, Font("muted"), 10)
+  header.sub:SetPoint("TOPLEFT", header, "TOPLEFT", 0, -(ZONE_H + 8 + TITLE_H + 4))
   if header.sub.SetWidth then
     header.sub:SetWidth(WINDOW_W - (PAD * 2))
   end
@@ -714,13 +724,20 @@ local function PaintRow(row, selected)
     return
   end
   if selected then
-    SetSolid(row.stripe, C_CARD_SEL[1], C_CARD_SEL[2], C_CARD_SEL[3], 1)
+    SetSolid(row.stripe, C_CARD_SEL[1], C_CARD_SEL[2], C_CARD_SEL[3], 0.35)
   elseif row.hovered then
-    SetSolid(row.stripe, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
+    SetSolid(row.stripe, 1, 1, 1, 0.06)
   elseif row.alt then
-    SetSolid(row.stripe, 1, 1, 1, 0.035)
+    SetSolid(row.stripe, 1, 1, 1, 0.02)
   else
     SetSolid(row.stripe, 0, 0, 0, 0)
+  end
+  if row.accentBar then
+    if row.medal or row.mine then
+      row.accentBar:Show()
+    else
+      row.accentBar:Hide()
+    end
   end
   if row.outline then
     row.outline:Hide()
@@ -742,9 +759,16 @@ local function MakeRow(parent, width, height)
     row.outline:SetHeight(1)
     SetSolid(row.outline, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
     row.outline:Hide()
+    row.accentBar = row:CreateTexture(nil, "ARTWORK")
+    row.accentBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    row.accentBar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+    row.accentBar:SetWidth(2)
+    SetSolid(row.accentBar, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.85)
+    row.accentBar:Hide()
   end
   row:SetScript("OnEnter", function(self)
     self.hovered = true
+    self.hoverTarget = 1
     PaintRow(self, self.selected)
     if self.tipText then
       ShowTip(self, self.tipText)
@@ -752,60 +776,87 @@ local function MakeRow(parent, width, height)
   end)
   row:SetScript("OnLeave", function(self)
     self.hovered = false
+    self.hoverTarget = 0
     PaintRow(self, self.selected)
     HideTip()
+  end)
+  row:SetScript("OnUpdate", function(self, elapsed)
+    local target = self.hoverTarget or 0
+    local current = self.hoverAlpha or 0
+    if current == target then
+      return
+    end
+    local step = (elapsed or 0) / 0.1
+    if current < target then
+      current = math.min(target, current + step)
+    else
+      current = math.max(target, current - step)
+    end
+    self.hoverAlpha = current
+    if self.stripe and current > 0 and not self.selected then
+      SetSolid(self.stripe, 1, 1, 1, 0.02 + (0.05 * current))
+    end
   end)
   return row
 end
 
 local function MakeTab(parent, text, iconPaths, width)
+  -- Text-only tabs. iconPaths stays in the call so older layout notes still match.
+  local _ = iconPaths
   local tab = CreateFrame("Button", nil, parent)
   tab:SetWidth(width)
-  tab:SetHeight(NAV_H - 8)
+  tab:SetHeight(NAV_H - 4)
   tab.isTab = true
+  tab.baseLabel = text or ""
   if tab.CreateTexture then
-    tab.bg = tab:CreateTexture(nil, "BACKGROUND")
-    tab.bg:SetAllPoints(tab)
-    SetSolid(tab.bg, 0, 0, 0, 0)
-    tab.icon = tab:CreateTexture(nil, "ARTWORK")
-    tab.icon:SetWidth(14)
-    tab.icon:SetHeight(14)
-    tab.icon:SetPoint("TOP", tab, "TOP", 0, -3)
-    PaintFirst(tab.icon, iconPaths, C_MUTED[1], C_MUTED[2], C_MUTED[3], 1)
     tab.underline = tab:CreateTexture(nil, "ARTWORK")
-    tab.underline:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 10, 1)
-    tab.underline:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -10, 1)
+    tab.underline:SetPoint("BOTTOM", tab, "BOTTOM", 0, 3)
+    tab.underline:SetWidth(28)
     tab.underline:SetHeight(2)
     SetSolid(tab.underline, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
     tab.underline:Hide()
+    -- Small padlock: shackle over a body. Shown only while the tab is locked.
+    tab.lockShackle = tab:CreateTexture(nil, "OVERLAY")
+    tab.lockShackle:SetWidth(6)
+    tab.lockShackle:SetHeight(4)
+    SetSolid(tab.lockShackle, C_MUTED[1], C_MUTED[2], C_MUTED[3], 0.45)
+    tab.lockShackle:Hide()
+    tab.lockBody = tab:CreateTexture(nil, "OVERLAY")
+    tab.lockBody:SetWidth(8)
+    tab.lockBody:SetHeight(6)
+    SetSolid(tab.lockBody, C_MUTED[1], C_MUTED[2], C_MUTED[3], 0.50)
+    tab.lockBody:Hide()
   end
-  tab.label = MakeLabel(tab, Font("small"), 11)
-  tab.label:SetPoint("BOTTOM", tab, "BOTTOM", 0, 4)
+  tab.label = MakeLabel(tab, Font("small"), 12)
+  tab.label:SetPoint("CENTER", tab, "CENTER", 0, 1)
   Justify(tab.label, "CENTER")
   tab.label:SetText(text or "")
   ColorLabel(tab.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
   function tab:SetText(value)
-    self.label:SetText(value or "")
+    self.baseLabel = value or ""
+    self.label:SetText(self.baseLabel)
   end
   function tab:GetText()
-    return self.label:GetText()
+    return self.baseLabel or self.label:GetText()
   end
-  tab.soon = MakeLabel(tab, Font("small"), 9)
-  tab.soon:SetPoint("TOP", tab, "TOP", 0, -2)
-  Justify(tab.soon, "CENTER")
-  tab.soon:SetText("Soon")
-  ColorLabel(tab.soon, C_MUTED[1], C_MUTED[2], C_MUTED[3])
-  tab.soon:Hide()
+  -- soon stays as the lock body so older checks can still see the locked state.
+  tab.lock = tab.lockBody
+  tab.soon = tab.lockBody
   tab:SetScript("OnEnter", function(self)
-    if self.bg then
-      SetSolid(self.bg, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
+    if self.locked then
+      ShowTip(self, self.tipTitle or self.baseLabel, self.tipBody)
+      return
     end
+    ColorLabel(self.label, C_TEXT[1], C_TEXT[2], C_TEXT[3])
     if self.tipText then
       ShowTip(self, self.tipText)
     end
   end)
-  tab:SetScript("OnLeave", function()
+  tab:SetScript("OnLeave", function(self)
     HideTip()
+    if self.locked then
+      return
+    end
     if ns.RefreshUI then
       ns.RefreshUI()
     end
@@ -1252,10 +1303,10 @@ function ns.ApplyDecorations()
         pcall(frame.watermark.SetTexCoord, frame.watermark, 0, 0.65625, 0, 0.65625)
       end
       if frame.watermark.SetVertexColor then
-        pcall(frame.watermark.SetVertexColor, frame.watermark, 1, 1, 1, 0.12)
+        pcall(frame.watermark.SetVertexColor, frame.watermark, 1, 1, 1, 0.05)
       end
       if frame.watermark.SetAlpha then
-        pcall(frame.watermark.SetAlpha, frame.watermark, 0.12)
+        pcall(frame.watermark.SetAlpha, frame.watermark, 0.05)
       end
       frame.watermark:Show()
     else
@@ -1303,15 +1354,36 @@ local function BuildDecorations(frame)
     frame.headerBand:Hide()
 
     frame.headerRule = frame:CreateTexture(nil, "ARTWORK")
-    frame.headerRule:SetPoint("TOPLEFT", frame, "TOPLEFT", CHAMFER + 4, -(HEADER_BAND + 2))
-    frame.headerRule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(CHAMFER + 4), -(HEADER_BAND + 2))
+    frame.headerRule:SetPoint("TOP", frame, "TOP", 0, -(HEADER_BAND + 2))
+    frame.headerRule:SetWidth(72)
     frame.headerRule:SetHeight(1)
-    SetSolid(frame.headerRule, C_LINE[1], C_LINE[2], C_LINE[3], 1)
+    SetSolid(frame.headerRule, C_LINE[1], C_LINE[2], C_LINE[3], 0.85)
+
+    frame.headerLift = frame:CreateTexture(nil, "BORDER")
+    frame.headerLift:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -HEADER_BAND)
+    frame.headerLift:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -HEADER_BAND)
+    frame.headerLift:SetHeight(1)
+    SetSolid(frame.headerLift, 1, 1, 1, 0.10)
+
+    frame.bodyWash = frame:CreateTexture(nil, "BACKGROUND")
+    frame.bodyWash:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
+    frame.bodyWash:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
+    if frame.bodyWash.SetGradientAlpha then
+      pcall(frame.bodyWash.SetGradientAlpha, frame.bodyWash, "VERTICAL", 0.04, 0.03, 0.02, 0.0, 0.18, 0.14, 0.10, 0.10)
+    else
+      frame.bodyWash:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -2, -140)
+      SetSolid(frame.bodyWash, 1, 1, 1, 0.03)
+    end
+
+    frame.shadow = frame:CreateTexture(nil, "BACKGROUND")
+    frame.shadow:SetPoint("TOPLEFT", frame, "TOPLEFT", -4, 4)
+    frame.shadow:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 4, -4)
+    SetSolid(frame.shadow, 0, 0, 0, 0.35)
 
     frame.watermark = frame:CreateTexture(nil, "BACKGROUND")
-    frame.watermark:SetWidth(64)
-    frame.watermark:SetHeight(64)
-    frame.watermark:SetPoint("CENTER", frame, "TOP", 0, -18)
+    frame.watermark:SetWidth(128)
+    frame.watermark:SetHeight(128)
+    frame.watermark:SetPoint("CENTER", frame, "CENTER", 0, -8)
     frame.watermark:Hide()
   end
 
@@ -1349,6 +1421,91 @@ local function BuildDecorations(frame)
   ns.ApplyDecorations()
 end
 
+local function ActiveTabButton(frame)
+  if currentTab == "rated" then
+    return frame.tabRated
+  end
+  if currentTab == "leagues" then
+    return frame.tabLeagues
+  end
+  if currentTab == "recent" then
+    return frame.tabRecent
+  end
+  if currentTab == "notifications" then
+    return frame.tabNotify
+  end
+  return frame.tabLadder
+end
+
+local function PlaceUnderline(frame, tab, x)
+  local line = frame.navUnderline
+  if not line or not tab then
+    return
+  end
+  if line.ClearAllPoints then
+    line:ClearAllPoints()
+  end
+  if x and frame.navBar then
+    line:SetPoint("BOTTOMLEFT", frame.navBar, "BOTTOMLEFT", x, 5)
+  else
+    line:SetPoint("BOTTOM", tab, "BOTTOM", 0, 5)
+  end
+  line:SetWidth(28)
+  line:SetHeight(2)
+  SetSolid(line, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+  line:Show()
+end
+
+local function SlideTabUnderline(frame)
+  local tab = ActiveTabButton(frame)
+  if not frame.navUnderline or not tab then
+    return
+  end
+  local targetX
+  if tab.GetLeft and frame.navBar and frame.navBar.GetLeft and tab.GetWidth then
+    local left = tab:GetLeft()
+    local bar = frame.navBar:GetLeft()
+    local width = tab:GetWidth() or 28
+    if left and bar then
+      targetX = (left - bar) + ((width - 28) / 2)
+    end
+  end
+  if not targetX or not frame.navBar or not frame.navBar.SetScript then
+    PlaceUnderline(frame, tab, targetX)
+    frame.underlineX = targetX
+    return
+  end
+  if frame.underlineX == nil then
+    frame.underlineX = targetX
+    PlaceUnderline(frame, tab, targetX)
+    return
+  end
+  frame.underlineTarget = targetX
+  frame.underlineTab = tab
+  frame.navBar:SetScript("OnUpdate", function(_, elapsed)
+    local host = ns.mainFrame
+    if not host or host.underlineTarget == nil then
+      return
+    end
+    local current = host.underlineX or host.underlineTarget
+    local goal = host.underlineTarget
+    local step = (elapsed or 0) / 0.12
+    if math.abs(goal - current) <= 0.5 then
+      host.underlineX = goal
+      PlaceUnderline(host, host.underlineTab, goal)
+      host.underlineTarget = nil
+      return
+    end
+    if current < goal then
+      current = math.min(goal, current + ((goal - current) * math.min(1, step * 4)))
+    else
+      current = math.max(goal, current - ((current - goal) * math.min(1, step * 4)))
+    end
+    host.underlineX = current
+    PlaceUnderline(host, host.underlineTab, current)
+  end)
+end
+
 local function HighlightTabs(frame)
   local function PaintTab(tab, active)
     if not tab then
@@ -1358,24 +1515,40 @@ local function HighlightTabs(frame)
       SetSolid(tab.bg, 0, 0, 0, 0)
     end
     if tab.underline then
-      if active then
-        tab.underline:Show()
-      else
-        tab.underline:Hide()
-      end
+      tab.underline:Hide()
     end
     if tab.locked then
-      ColorLabel(tab.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
-      if tab.icon then
-        tab.icon:Hide()
+      ColorLabel(tab.label, 0.42, 0.40, 0.36)
+      if tab.label.SetAlpha then
+        tab.label:SetAlpha(0.35)
       end
-      if tab.soon then
-        tab.soon:Show()
+      if tab.lockBody then
+        tab.lockBody:Show()
+        if tab.lockBody.ClearAllPoints then
+          tab.lockBody:ClearAllPoints()
+        end
+        tab.lockBody:SetPoint("LEFT", tab.label, "RIGHT", 5, -1)
+      end
+      if tab.lockShackle then
+        tab.lockShackle:Show()
+        if tab.lockShackle.ClearAllPoints then
+          tab.lockShackle:ClearAllPoints()
+        end
+        tab.lockShackle:SetPoint("BOTTOM", tab.lockBody, "TOP", 0, -1)
       end
       if tab.underline then
         tab.underline:Hide()
       end
     elseif active then
+      if tab.label.SetAlpha then
+        tab.label:SetAlpha(1)
+      end
+      if tab.lockBody then
+        tab.lockBody:Hide()
+      end
+      if tab.lockShackle then
+        tab.lockShackle:Hide()
+      end
       ColorLabel(tab.label, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
       if tab.icon then
         tab.icon:Show()
@@ -1388,11 +1561,14 @@ local function HighlightTabs(frame)
       end
     else
       ColorLabel(tab.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
-      if tab.icon then
-        tab.icon:Show()
+      if tab.label.SetAlpha then
+        tab.label:SetAlpha(1)
       end
-      if tab.soon then
-        tab.soon:Hide()
+      if tab.lockBody then
+        tab.lockBody:Hide()
+      end
+      if tab.lockShackle then
+        tab.lockShackle:Hide()
       end
       if tab.icon and tab.icon.SetVertexColor then
         pcall(tab.icon.SetVertexColor, tab.icon, C_MUTED[1], C_MUTED[2], C_MUTED[3], 1)
@@ -1401,17 +1577,22 @@ local function HighlightTabs(frame)
   end
   if frame.tabRated then
     frame.tabRated.locked = not (ns.RankedEnabled and ns.RankedEnabled())
-    frame.tabRated.tipText = frame.tabRated.locked and "Ranked Weekly — Season 1 coming soon" or nil
+    frame.tabRated.tipTitle = "Ranked Weekly"
+    frame.tabRated.tipBody = "Coming soon. Moderated weekly battles for the top spot."
+    frame.tabRated.tipText = nil
   end
   if frame.tabLeagues then
     frame.tabLeagues.locked = not (ns.LeaguesEnabled and ns.LeaguesEnabled())
-    frame.tabLeagues.tipText = frame.tabLeagues.locked and "Leagues — private brackets, coming soon" or nil
+    frame.tabLeagues.tipTitle = "Leagues"
+    frame.tabLeagues.tipBody = "Private March-Madness style brackets for your guild."
+    frame.tabLeagues.tipText = nil
   end
   PaintTab(frame.tabLadder, currentTab == "ladder")
   PaintTab(frame.tabRated, currentTab == "rated")
   PaintTab(frame.tabLeagues, currentTab == "leagues")
   PaintTab(frame.tabRecent, currentTab == "recent")
   PaintTab(frame.tabNotify, currentTab == "notifications")
+  SlideTabUnderline(frame)
 end
 
 local function ClearRow(row, cols)
@@ -1419,6 +1600,20 @@ local function ClearRow(row, cols)
     if row["col" .. i] then
       row["col" .. i]:SetText("")
     end
+  end
+  if row.prov then
+    row.prov:SetText("")
+  end
+  row.medal = false
+  row.mine = false
+  row.hovered = false
+  row.hoverTarget = 0
+  row.hoverAlpha = 0
+  if row.accentBar then
+    row.accentBar:Hide()
+  end
+  if row.witnessTick then
+    row.witnessTick:Hide()
   end
   row.tipText = nil
   row.selected = false
@@ -1603,7 +1798,7 @@ local function ApplyEmblem(host, rating, place)
     if place and place <= 3 then
       local c = RANK_COLORS[place]
       host.glow:Show()
-      SetSolid(host.glow, c[1], c[2], c[3], 0.95)
+      SetSolid(host.glow, c[1], c[2], c[3], 0.28)
     else
       host.glow:Hide()
     end
@@ -1641,9 +1836,10 @@ local function LatestDuelLine()
   local recent = ns.GetRecentDuels and ns.GetRecentDuels(1) or {}
   local duel = recent[1]
   if not duel then
-    return "Latest duel: none yet."
+    return "No duel recorded yet."
   end
-  return "Latest duel: " .. tostring(duel.winner or "?") .. " defeated " .. tostring(duel.loser or "?") .. ", " .. ns.FormatTimeAgo(duel.serverTime)
+  local ago = ns.FormatTimeAgo and ns.FormatTimeAgo(duel.serverTime) or ""
+  return tostring(duel.winner or "?") .. " defeated " .. tostring(duel.loser or "?") .. "  ·  " .. ago
 end
 
 local function FillLadderRows(rows, list, offset, visible)
@@ -1653,22 +1849,34 @@ local function FillLadderRows(rows, list, offset, visible)
     if data and i <= visible then
       row.alt = ((offset + i) % 2) == 0
       row.selected = false
-      PaintRow(row, false)
       local rank = data.rank or (offset + i)
+      row.medal = rank <= 3
+      local me = ns.FullUnitName and ns.FullUnitName("player")
+      row.mine = me and data.name == me
+      if row.accentBar and row.medal then
+        local c = RANK_COLORS[rank]
+        SetSolid(row.accentBar, c[1], c[2], c[3], 0.9)
+      elseif row.accentBar and row.mine then
+        SetSolid(row.accentBar, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.95)
+      end
+      PaintRow(row, false)
       local rating = data.rating or (ns.RATING_START or 1500)
       local band = PlaceRank(row, rank, rating)
       local r, g, b = ClassRGB(data.classFile)
-      ColorLabel(row.col2, r, g, b)
+      if row.mine then
+        ColorLabel(row.col2, math.min(1, r + 0.08), math.min(1, g + 0.08), math.min(1, b + 0.08))
+      else
+        ColorLabel(row.col2, r, g, b)
+      end
       SetTextIf(row.col2, tostring(data.name))
       SetTextIf(row.col3, tostring(data.wins or 0))
       SetTextIf(row.col4, tostring(data.losses or 0))
-      local shown = ns.FormatRating and ns.FormatRating(rating, data.games or ((data.wins or 0) + (data.losses or 0))) or tostring(rating)
+      local shown = tostring(rating)
       SetTextIf(row.col5, shown)
-      if data.provisional then
-        ColorLabel(row.col5, C_MUTED[1], C_MUTED[2], C_MUTED[3])
-      else
-        ColorLabel(row.col5, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+      if row.prov then
+        row.prov:SetText(data.provisional and "?" or "")
       end
+      ColorLabel(row.col5, C_TEXT[1], C_TEXT[2], C_TEXT[3])
       row.tipText = tostring(data.name) .. "  " .. tostring(band and band.name or "") .. "  " .. tostring(data.wins or 0) .. "-" .. tostring(data.losses or 0) .. "  " .. shown
       if data.provisional then
         row.tipText = row.tipText .. "  provisional"
@@ -1678,6 +1886,33 @@ local function FillLadderRows(rows, list, offset, visible)
       ClearRow(row, 5)
     end
   end
+end
+
+local function PinOwnLadderRow(frame, list, offset, visible)
+  if not frame or not frame.ladderPin then
+    return
+  end
+  local me = ns.FullUnitName and ns.FullUnitName("player")
+  local index
+  local mine
+  for i = 1, #list do
+    if list[i] and list[i].name == me then
+      mine = list[i]
+      index = i
+      break
+    end
+  end
+  if not mine or (index > offset and index <= offset + visible) then
+    ClearRow(frame.ladderPin, 5)
+    return
+  end
+  FillLadderRows({ frame.ladderPin }, { mine }, 0, 1)
+  frame.ladderPin.mine = true
+  if frame.ladderPin.accentBar then
+    SetSolid(frame.ladderPin.accentBar, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.95)
+    frame.ladderPin.accentBar:Show()
+  end
+  frame.ladderPin:Show()
 end
 
 local function FillRecentRows(rows, recent, offset, visible)
@@ -1704,6 +1939,13 @@ local function FillRecentRows(rows, recent, offset, visible)
       SetTextIf(row.col6, text)
       ColorLabel(row.col6, r, g, b)
       row.tipText = tip
+      if row.witnessTick then
+        if duel.witnessed then
+          row.witnessTick:Show()
+        else
+          row.witnessTick:Hide()
+        end
+      end
       row:Show()
     else
       ClearRow(row, 6)
@@ -1738,12 +1980,33 @@ local function ShowPublicLadder(frame)
   UpdateGutter(frame.ladderGutter, frame.ladderOffset, #list, visible)
 
   if #list == 0 then
-    SetTextIf(frame.emptyText, "No ladder results yet. A counted duel in this bracket will appear here.")
+    if frame.ladderHeader then
+      frame.ladderHeader:Hide()
+    end
+    SetTextIf(frame.emptyText, "No duels in this bracket yet. Challenge someone!")
     frame.emptyText:Show()
+    if frame.emptyEmblem then
+      local painted = PaintFirst(frame.emptyEmblem, {
+        "Interface\\Icons\\INV_Misc_Trophy_01",
+        "Interface\\Icons\\Ability_DualWield",
+        "Interface\\TargetingFrame\\UI-PVP-Horde",
+      }, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.85)
+      if not painted then
+        SetSolid(frame.emptyEmblem, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.35)
+      end
+      frame.emptyEmblem:Show()
+    end
   else
     frame.emptyText:Hide()
+    if frame.emptyEmblem then
+      frame.emptyEmblem:Hide()
+    end
+    if frame.ladderHeader then
+      frame.ladderHeader:Show()
+    end
   end
   FillLadderRows(frame.ladderRows, list, frame.ladderOffset or 0, visible)
+  PinOwnLadderRow(frame, list, frame.ladderOffset or 0, visible)
 
   SetTextIf(frame.infoTitle, "LATEST")
   SetTextIf(frame.infoBody, LatestDuelLine())
@@ -1929,6 +2192,12 @@ HideLadderWidgets = function(frame)
   end
   if frame.ladderPrimary then
     frame.ladderPrimary:Hide()
+  end
+  if frame.ladderPin then
+    frame.ladderPin:Hide()
+  end
+  if frame.emptyEmblem then
+    frame.emptyEmblem:Hide()
   end
   if frame.ladderBracketButton then
     frame.ladderBracketButton:Hide()
@@ -2253,6 +2522,31 @@ local function RefreshHeader(frame)
   SetTextIf(header.sub, status)
 end
 
+local function FitWindowHeight(frame, rows)
+  if not frame or not frame.SetHeight then
+    return
+  end
+  local shown = rows or 0
+  if shown < 1 then
+    shown = 6
+  end
+  if shown > LADDER_MAX_ROWS then
+    shown = LADDER_MAX_ROWS
+  end
+  local top = HEADER_BAND + 4 + ZONE_H + 8 + TITLE_H + 4 + SUB_H + 8
+  local bottom = NAV_H + 8 + INFO_H + 8
+  local list = SECTION_H + 8 + shown * (ROW_H + ROW_GAP) + 12
+  local height = top + list + bottom
+  if height < WINDOW_MIN_H then
+    height = WINDOW_MIN_H
+  end
+  if height > WINDOW_MAX_H then
+    height = WINDOW_MAX_H
+  end
+  frame:SetHeight(height)
+  frame._layoutH = height
+end
+
 function ns.RefreshUI()
   local frame = ns.mainFrame
   if not frame or refreshing then
@@ -2289,6 +2583,20 @@ function ns.RefreshUI()
   end
   ns.RefreshNotifyBadge()
 
+  local fitRows = LADDER_MAX_ROWS
+  if currentTab == "recent" then
+    local recent = ns.GetRecentDuels and ns.GetRecentDuels(20, ns.GetRecentBracket and ns.GetRecentBracket() or "all") or {}
+    fitRows = #recent
+  elseif currentTab == "notifications" then
+    fitRows = #(ns.db and ns.db.notifications or {})
+  elseif currentTab ~= "rated" then
+    local list = ns.GetPublicLadder and ns.GetPublicLadder(ns.GetLadderBracket and ns.GetLadderBracket() or 60) or {}
+    fitRows = #list
+  end
+  if currentTab ~= "rated" then
+    FitWindowHeight(frame, fitRows)
+  end
+
   refreshing = false
 end
 
@@ -2307,17 +2615,9 @@ end
 
 local function SelectTab(tabName)
   if tabName == "rated" and not (ns.RankedEnabled and ns.RankedEnabled()) then
-    local frame = ns.mainFrame
-    if frame and frame.tabRated then
-      ShowTip(frame.tabRated, "Ranked Weekly — Season 1 coming soon")
-    end
     return
   end
   if tabName == "leagues" and not (ns.LeaguesEnabled and ns.LeaguesEnabled()) then
-    local frame = ns.mainFrame
-    if frame and frame.tabLeagues then
-      ShowTip(frame.tabLeagues, "Leagues — private brackets, coming soon")
-    end
     return
   end
   currentTab = tabName
@@ -2329,6 +2629,19 @@ end
 
 function ns.GetCurrentTab()
   return currentTab
+end
+
+function ns.SelectMainTab(tabName)
+  SelectTab(tabName or "ladder")
+end
+
+function ns.ShowLadderWindow()
+  local frame = ns.InitUI()
+  currentTab = "ladder"
+  ns.ApplyWindowSettings()
+  RestoreWindowPosition(frame)
+  ns.RefreshUI()
+  frame:Show()
 end
 
 function ns.ShowNotificationsTab()
@@ -2373,10 +2686,10 @@ local function AttachEmblem(host, x)
     return
   end
   host.glow = host:CreateTexture(nil, "BACKGROUND")
-  host.glow:SetWidth(20)
-  host.glow:SetHeight(20)
-  host.glow:SetPoint("LEFT", host, "LEFT", x - 2, 0)
-  SetSolid(host.glow, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.95)
+  host.glow:SetWidth(16)
+  host.glow:SetHeight(16)
+  host.glow:SetPoint("LEFT", host, "LEFT", x - 1, 0)
+  SetSolid(host.glow, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.28)
   host.glow:Hide()
   host.fallback = host:CreateTexture(nil, "ARTWORK")
   host.fallback:SetWidth(12)
@@ -2391,8 +2704,8 @@ local function AttachEmblem(host, x)
   SetSolid(host.fallbackInner, 0.08, 0.06, 0.04, 1)
   host.fallbackInner:Hide()
   host.emblem = host:CreateTexture(nil, "OVERLAY")
-  host.emblem:SetWidth(16)
-  host.emblem:SetHeight(16)
+  host.emblem:SetWidth(14)
+  host.emblem:SetHeight(14)
   host.emblem:SetPoint("LEFT", host, "LEFT", x, 0)
   host.emblem:Hide()
 end
@@ -2415,13 +2728,13 @@ local function MakeLadderRow(parent)
   if row.col3.SetWidth then
     row.col3:SetWidth(COL_W_W)
   end
-  Justify(row.col3, "RIGHT")
+  Justify(row.col3, "CENTER")
   row.col4 = MakeLabel(row, Font("cell"), 12)
   row.col4:SetPoint("LEFT", row, "LEFT", COL_L_X, 0)
   if row.col4.SetWidth then
     row.col4:SetWidth(COL_L_W)
   end
-  Justify(row.col4, "RIGHT")
+  Justify(row.col4, "CENTER")
   row.col5 = MakeLabel(row, Font("cell"), 12)
   row.col5:SetPoint("LEFT", row, "LEFT", COL_RATING_X, 0)
   if row.col5.SetWidth then
@@ -2431,6 +2744,13 @@ local function MakeLadderRow(parent)
   ColorLabel(row.col3, C_TEXT[1], C_TEXT[2], C_TEXT[3])
   ColorLabel(row.col4, C_TEXT[1], C_TEXT[2], C_TEXT[3])
   ColorLabel(row.col5, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+  if row.col5.SetWidth then
+    row.col5:SetWidth(COL_RATING_W - 8)
+  end
+  row.prov = MakeLabel(row, Font("muted"), 10)
+  row.prov:SetPoint("LEFT", row.col5, "RIGHT", 1, 3)
+  row.prov:SetText("")
+  ColorLabel(row.prov, C_MUTED[1], C_MUTED[2], C_MUTED[3])
   return row
 end
 
@@ -2470,6 +2790,14 @@ local function MakeRecentRow(parent)
     row.col6:SetWidth(COL_DELTA_W)
   end
   Justify(row.col6, "RIGHT")
+  if row.CreateTexture then
+    row.witnessTick = row:CreateTexture(nil, "OVERLAY")
+    row.witnessTick:SetWidth(6)
+    row.witnessTick:SetHeight(6)
+    row.witnessTick:SetPoint("LEFT", row, "LEFT", 0, 0)
+    SetSolid(row.witnessTick, 0.45, 0.82, 0.48, 1)
+    row.witnessTick:Hide()
+  end
   return row
 end
 
@@ -2551,23 +2879,79 @@ local function ToggleBracketMenu(frame, which)
   OpenBracketMenu(frame, which)
 end
 
+local function MakeBracketControl(parent)
+  local button = CreateFrame("Button", nil, parent)
+  button:SetWidth(108)
+  button:SetHeight(18)
+  button.label = MakeLabel(button, Font("small"), 12)
+  button.label:SetPoint("RIGHT", button, "RIGHT", 0, 0)
+  Justify(button.label, "RIGHT")
+  ColorLabel(button.label, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+  if button.CreateTexture then
+    button.underline = button:CreateTexture(nil, "ARTWORK")
+    button.underline:SetPoint("BOTTOMLEFT", button.label, "BOTTOMLEFT", 0, -1)
+    button.underline:SetPoint("BOTTOMRIGHT", button.label, "BOTTOMRIGHT", 0, -1)
+    button.underline:SetHeight(1)
+    SetSolid(button.underline, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    button.underline:Hide()
+  end
+  function button:SetText(value)
+    self.label:SetText(tostring(value or "") .. " v")
+  end
+  function button:GetText()
+    local text = self.label:GetText() or ""
+    return string.gsub(text, " v$", "")
+  end
+  button:SetScript("OnEnter", function(self)
+    if self.underline then
+      self.underline:Show()
+    end
+  end)
+  button:SetScript("OnLeave", function(self)
+    if self.underline then
+      self.underline:Hide()
+    end
+  end)
+  return button
+end
+
 BuildBracketFilters = function(frame)
   if frame.ladderBracketButton then
     return
   end
-  frame.ladderBracketButton = MakeButton(frame, "Level 60 (you)", 128, 22, false)
-  frame.ladderBracketButton:SetPoint("TOPRIGHT", frame.header, "TOPRIGHT", 0, -(ZONE_H + 6))
+  frame.ladderBracketButton = MakeBracketControl(frame)
+  frame.ladderBracketButton:SetPoint("RIGHT", frame.header, "RIGHT", 0, 0)
+  frame.ladderBracketButton:SetPoint("TOP", frame.header.title, "TOP", 0, 1)
   frame.ladderBracketButton:SetScript("OnClick", function()
     ToggleBracketMenu(frame, "ladder")
   end)
   frame.ladderBracketButton:Hide()
 
-  frame.recentBracketButton = MakeButton(frame, "Level 60 (you)", 128, 22, false)
-  frame.recentBracketButton:SetPoint("TOPRIGHT", frame.header, "TOPRIGHT", 0, -(ZONE_H + 6))
+  frame.recentBracketButton = MakeBracketControl(frame)
+  frame.recentBracketButton:SetPoint("RIGHT", frame.header, "RIGHT", 0, 0)
+  frame.recentBracketButton:SetPoint("TOP", frame.header.title, "TOP", 0, 1)
   frame.recentBracketButton:SetScript("OnClick", function()
     ToggleBracketMenu(frame, "recent")
   end)
   frame.recentBracketButton:Hide()
+
+  function ns.SelfTestBracketMenu(which, bracket)
+    local host = ns.mainFrame or frame
+    if bracket == nil then
+      CloseBracketMenu(host)
+      return
+    end
+    OpenBracketMenu(host, which or "ladder")
+    if which == "recent" then
+      ns.db.settings.recentBracket = bracket
+    else
+      ns.db.settings.ladderBracket = bracket
+    end
+    CloseBracketMenu(host)
+    if ns.RefreshUI then
+      ns.RefreshUI()
+    end
+  end
 
   local menu = CreateFrame("Frame", "DuelBookBracketMenu", frame)
   menu:SetWidth(140)
@@ -2735,8 +3119,8 @@ function ns.InitUI()
     ColorLabel(frame.closeButton.xLabel, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
   end
 
-  local contentTop = -(L.HEADER_BAND + 8 + L.ZONE_H + 8 + L.TITLE_H + 4 + L.SUB_H + 8)
-  local bottomStack = L.NAV_H + L.PAD + L.PRIMARY_H + 8 + L.INFO_H + 8
+  local contentTop = -(L.HEADER_BAND + 4 + L.ZONE_H + 8 + L.TITLE_H + 4 + L.SUB_H + 8)
+  local bottomStack = L.NAV_H + 8 + L.INFO_H + 8
 
   frame.ladderPanel = CreateFrame("Frame", nil, frame)
   frame.ladderPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X, contentTop)
@@ -2750,8 +3134,8 @@ function ns.InitUI()
   frame.ladderHeader = MakeColumnHeaders(frame.ladderPanel, {
     { text = "#", x = L.COL_RANK_X, w = COL_RANK_W, align = "LEFT" },
     { text = "Name", x = L.COL_NAME_X, w = COL_NAME_W, align = "LEFT" },
-    { text = "W", x = L.COL_W_X, w = COL_W_W, align = "RIGHT" },
-    { text = "L", x = L.COL_L_X, w = COL_L_W, align = "RIGHT" },
+    { text = "W", x = L.COL_W_X, w = COL_W_W, align = "CENTER" },
+    { text = "L", x = L.COL_L_X, w = COL_L_W, align = "CENTER" },
     { text = "Rating", x = L.COL_RATING_X, w = COL_RATING_W, align = "RIGHT" },
   })
   frame.ladderHeader:SetPoint("TOPLEFT", frame.ladderPanel, "TOPLEFT", 0, 0)
@@ -2759,20 +3143,34 @@ function ns.InitUI()
   frame.ladderRows = {}
   for i = 1, L.LADDER_MAX_ROWS do
     local row = MakeLadderRow(frame.ladderPanel)
-    row:SetPoint("TOPLEFT", frame.ladderPanel, "TOPLEFT", 0, -(L.SECTION_H + 4) - ((i - 1) * (L.ROW_H + 2)))
+    row:SetPoint("TOPLEFT", frame.ladderPanel, "TOPLEFT", 0, -(L.SECTION_H + 4) - ((i - 1) * (L.ROW_H + L.ROW_GAP)))
     frame.ladderRows[i] = row
   end
+  frame.ladderPin = MakeLadderRow(frame.ladderPanel)
+  frame.ladderPin:SetPoint("BOTTOMLEFT", frame.ladderPanel, "BOTTOMLEFT", 0, 0)
+  frame.ladderPin:Hide()
 
   frame.ladderGutter = MakeScrollGutter(frame, "DuelBookLadderGutter")
   frame.ladderGutter:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X + L.CONTENT_W + 4, contentTop - L.SECTION_H - 4)
-  frame.ladderGutter:SetHeight(L.LADDER_MAX_ROWS * (L.ROW_H + 2))
-  frame.ladderGutter._layoutH = L.LADDER_MAX_ROWS * (L.ROW_H + 2)
+  frame.ladderGutter:SetHeight(L.LADDER_MAX_ROWS * (L.ROW_H + L.ROW_GAP))
+  frame.ladderGutter._layoutH = L.LADDER_MAX_ROWS * (L.ROW_H + L.ROW_GAP)
   frame.scroll = frame.ladderGutter
   BindWheel(frame.ladderPanel, frame, "ladder")
   BindWheel(frame, frame, "auto")
 
+  if frame.ladderPanel.CreateTexture then
+    frame.emptyEmblem = frame.ladderPanel:CreateTexture(nil, "ARTWORK")
+    frame.emptyEmblem:SetWidth(28)
+    frame.emptyEmblem:SetHeight(28)
+    frame.emptyEmblem:SetPoint("CENTER", frame.ladderPanel, "CENTER", 0, 16)
+    frame.emptyEmblem:Hide()
+  end
   frame.emptyText = MakeLabel(frame.ladderPanel, Font("muted"), 12)
-  frame.emptyText:SetPoint("TOPLEFT", frame.ladderPanel, "TOPLEFT", 4, -(L.SECTION_H + 8))
+  frame.emptyText:SetPoint("TOP", frame.ladderPanel, "CENTER", 0, -8)
+  if frame.emptyText.SetWidth then
+    frame.emptyText:SetWidth(L.CONTENT_W - 24)
+  end
+  Justify(frame.emptyText, "CENTER")
   frame.emptyText:Hide()
 
   frame.recentPanel = CreateFrame("Frame", nil, frame)
@@ -2798,14 +3196,14 @@ function ns.InitUI()
   frame.recentRows = {}
   for i = 1, L.RECENT_MAX_ROWS do
     local row = MakeRecentRow(frame.recentPanel)
-    row:SetPoint("TOPLEFT", frame.recentPanel, "TOPLEFT", 0, -(L.SECTION_H + 4) - ((i - 1) * (L.ROW_H + 2)))
+    row:SetPoint("TOPLEFT", frame.recentPanel, "TOPLEFT", 0, -(L.SECTION_H + 4) - ((i - 1) * (L.ROW_H + L.ROW_GAP)))
     frame.recentRows[i] = row
   end
 
   frame.recentGutter = MakeScrollGutter(frame, "DuelBookRecentGutter")
   frame.recentGutter:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X + L.CONTENT_W + 4, contentTop - L.SECTION_H - 4)
-  frame.recentGutter:SetHeight(L.RECENT_MAX_ROWS * (L.ROW_H + 2))
-  frame.recentGutter._layoutH = L.RECENT_MAX_ROWS * (L.ROW_H + 2)
+  frame.recentGutter:SetHeight(L.RECENT_MAX_ROWS * (L.ROW_H + L.ROW_GAP))
+  frame.recentGutter._layoutH = L.RECENT_MAX_ROWS * (L.ROW_H + L.ROW_GAP)
   frame.recentScroll = frame.recentGutter
   BindWheel(frame.recentPanel, frame, "recent")
 
@@ -2882,7 +3280,7 @@ function ns.InitUI()
   frame.updateBox:Hide()
 
   frame.infoCard = MakePanel(frame, L.C_CARD[1], L.C_CARD[2], L.C_CARD[3], 1)
-  frame.infoCard:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.NAV_H + L.PAD + L.PRIMARY_H + 8)
+  frame.infoCard:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.NAV_H + 8)
   frame.infoCard:SetWidth(L.WINDOW_W - (L.PAD * 2))
   frame.infoCard:SetHeight(L.INFO_H)
   frame.infoCard._layoutW = L.WINDOW_W - (L.PAD * 2)
@@ -2890,17 +3288,29 @@ function ns.InitUI()
   if frame.infoCard.bg then
     SetSolid(frame.infoCard.bg, 0, 0, 0, 0)
   end
-  frame.infoTitle = MakeLabel(frame.infoCard, Font("small"), 11)
-  frame.infoTitle:SetPoint("TOPLEFT", frame.infoCard, "TOPLEFT", 12, -8)
-  frame.infoTitle:SetText("LATEST")
-  ColorLabel(frame.infoTitle, L.C_ACCENT[1], L.C_ACCENT[2], L.C_ACCENT[3])
-  frame.infoBody = MakeLabel(frame.infoCard, Font("cell"), 12)
-  frame.infoBody:SetPoint("TOPLEFT", frame.infoCard, "TOPLEFT", 12, -26)
-  if frame.infoBody.SetWidth then
-    frame.infoBody:SetWidth(L.WINDOW_W - (L.PAD * 2) - 24)
+  frame.infoTitle = MakeLabel(frame.infoCard, Font("small"), 10)
+  frame.infoTitle:SetPoint("LEFT", frame.infoCard, "LEFT", 0, 0)
+  frame.infoTitle:SetText("")
+  frame.infoTitle:Hide()
+  if frame.infoCard.CreateTexture then
+    frame.latestIcon = frame.infoCard:CreateTexture(nil, "ARTWORK")
+    frame.latestIcon:SetWidth(12)
+    frame.latestIcon:SetHeight(12)
+    frame.latestIcon:SetPoint("LEFT", frame.infoCard, "LEFT", 0, 0)
+    if not PaintFirst(frame.latestIcon, {
+      "Interface\\Icons\\Ability_DualWield",
+      "Interface\\Icons\\INV_Sword_04",
+    }, L.C_MUTED[1], L.C_MUTED[2], L.C_MUTED[3], 0.8) then
+      SetSolid(frame.latestIcon, L.C_MUTED[1], L.C_MUTED[2], L.C_MUTED[3], 0.7)
+    end
   end
-  frame.infoBody:SetText("Latest duel: none yet.")
-  ColorLabel(frame.infoBody, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
+  frame.infoBody = MakeLabel(frame.infoCard, Font("muted"), 10)
+  frame.infoBody:SetPoint("LEFT", frame.infoCard, "LEFT", 18, 0)
+  if frame.infoBody.SetWidth then
+    frame.infoBody:SetWidth(L.WINDOW_W - (L.PAD * 2) - 22)
+  end
+  frame.infoBody:SetText("No duel recorded yet.")
+  ColorLabel(frame.infoBody, L.C_MUTED[1], L.C_MUTED[2], L.C_MUTED[3])
 
   frame.ladderPrimary = MakeButton(frame, "Open Ranked", L.WINDOW_W - (L.PAD * 2), L.PRIMARY_H, true)
   frame.ladderPrimary:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.NAV_H + L.PAD)
@@ -3091,8 +3501,8 @@ function ns.InitUI()
   frame.ratedLadderHeader = MakeColumnHeaders(frame.ratedPanel, {
     { text = "#", x = L.COL_RANK_X, w = COL_RANK_W, align = "LEFT" },
     { text = "Name", x = L.COL_NAME_X, w = COL_NAME_W, align = "LEFT" },
-    { text = "W", x = L.COL_W_X, w = COL_W_W, align = "RIGHT" },
-    { text = "L", x = L.COL_L_X, w = COL_L_W, align = "RIGHT" },
+    { text = "W", x = L.COL_W_X, w = COL_W_W, align = "CENTER" },
+    { text = "L", x = L.COL_L_X, w = COL_L_W, align = "CENTER" },
     { text = "Rating", x = L.COL_RATING_X, w = COL_RATING_W, align = "RIGHT" },
   })
   frame.ratedLadderHeader:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, ratedLadderTop - 16)
@@ -3152,6 +3562,13 @@ function ns.InitUI()
   frame.navBar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
   frame.navBar:SetHeight(L.NAV_H)
   frame.navBar._layoutH = L.NAV_H
+  if frame.navBar.CreateTexture then
+    frame.navUnderline = frame.navBar:CreateTexture(nil, "OVERLAY")
+    frame.navUnderline:SetWidth(28)
+    frame.navUnderline:SetHeight(2)
+    SetSolid(frame.navUnderline, L.C_ACCENT[1], L.C_ACCENT[2], L.C_ACCENT[3], 1)
+    frame.navUnderline:Hide()
+  end
 
   local tabW = math.floor((L.WINDOW_W - 8) / 5)
   frame.tabLadder = MakeTab(frame.navBar, "Ladder", {
@@ -3171,6 +3588,9 @@ function ns.InitUI()
   }, tabW)
   frame.tabRated:SetPoint("LEFT", frame.tabLadder, "RIGHT", 0, 0)
   frame.tabRated:SetScript("OnClick", function()
+    if frame.tabRated.locked then
+      return
+    end
     SelectTab("rated")
   end)
 
@@ -3181,6 +3601,9 @@ function ns.InitUI()
   }, tabW)
   frame.tabLeagues:SetPoint("LEFT", frame.tabRated, "RIGHT", 0, 0)
   frame.tabLeagues:SetScript("OnClick", function()
+    if frame.tabLeagues.locked then
+      return
+    end
     SelectTab("leagues")
   end)
 

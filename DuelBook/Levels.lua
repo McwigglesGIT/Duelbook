@@ -427,6 +427,9 @@ function ns.ResolvePendingDuels()
         ns.RecordIgnoredDuel(pending.winner, pending.loser, pending.outcome, reason)
         ns.Notify("Ignored a duel (" .. pending.winner .. " vs " .. pending.loser .. "). " .. reason
           .. " (saw " .. pending.winner .. " " .. winnerLevel .. ", " .. pending.loser .. " " .. loserLevel .. ")", "warn")
+        if ns.AnnounceSkippedDuel then
+          ns.AnnounceSkippedDuel(pending.winner, pending.loser, reason)
+        end
       end
     elseif (now - (pending.queuedAt or now)) >= PENDING_SECONDS then
       local reason = "unknown level"
@@ -435,6 +438,9 @@ function ns.ResolvePendingDuels()
       end
       ns.RecordIgnoredDuel(pending.winner, pending.loser, pending.outcome, reason)
       ns.Notify("Ignored a duel (" .. pending.winner .. " vs " .. pending.loser .. "). " .. reason, "warn")
+      if ns.AnnounceSkippedDuel then
+        ns.AnnounceSkippedDuel(pending.winner, pending.loser, reason)
+      end
     else
       kept[#kept + 1] = pending
     end

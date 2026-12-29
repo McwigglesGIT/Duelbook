@@ -172,7 +172,7 @@ DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.4", ns.VERSION == "0.7.4" and ns.ADDON_VERSION == "0.7.4")
+check("version is 0.7.5", ns.VERSION == "0.7.5" and ns.ADDON_VERSION == "0.7.5")
 check("schema is 9", DuelBookDB.schemaVersion == 9)
 check("test season stays on", ns.TEST_SEASON == true)
 

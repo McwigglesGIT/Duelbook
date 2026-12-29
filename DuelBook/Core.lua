@@ -10,6 +10,7 @@
 -- Step 8: options window, bug capture, and 0.7.0.
 -- Step 9: 0.7.1 layout cleanup, notifications, and the closed rated queue.
 -- Step 10: 0.7.2 public level brackets, faction themes, and Elo tuning. Rated stays level 60.
+-- 0.7.5: selftest, save safety, storage caps, witnessed-duel setting, and a cleaner window.
 -- 0.7.4 hotfix: minimap button drag stops when the mouse is released, plus /duelbook minimap reset.
 -- 0.7.3: SetFont passes the flags string this client requires.
 --
@@ -21,8 +22,8 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.7.4"
-ns.VERSION = "0.7.4"
+ns.ADDON_VERSION = "0.7.5"
+ns.VERSION = "0.7.5"
 ns.SCHEMA_VERSION = 9
 ns.NOTIFICATION_MAX = 100
 ns.EVENT_LOG_MAX = 200
@@ -238,6 +239,14 @@ local DEFAULTS = {
     -- Ladder and Recent open on the player's own bracket.
     ladderBracket = 60,
     recentBracket = 60,
+    -- OFF during the test season. Turns ON at official release.
+    countOnlyWitnessed = false,
+    -- Duel result banner. Banner sound is the master switch for toast audio.
+    showDuelBanner = true,
+    bannerSound = true,
+    victorySound = "announcer",
+    defeatSound = "announcer",
+    toast = {},
   },
   -- Newest notification is last. The tab shows them newest first.
   notifications = {},
@@ -298,6 +307,12 @@ local DEFAULTS = {
   levelCache = {},
   -- Duels waiting for a missing level.
   pendingDuels = {},
+  seenShare = {},
+  ratingBase = {},
+  ratingSnapshots = {},
+  selftest = {},
+  lastCleanSave = 0,
+  sessionOpen = false,
   -- Ignored duels and the reason they were ignored.
   ignoredDuels = {},
   -- Reserved for the later tip module. Left empty on purpose.
@@ -907,6 +922,7 @@ local function PrintHelp()
   ns.Print("  /duelbook notifications  open the Notifications tab")
   ns.Print("  /duelbook minimap      show or hide the minimap button")
   ns.Print("  /duelbook minimap reset  put the minimap button back")
+  ns.Print("  /duelbook selftest     run the in-game checks")
 end
 
 -- Handle /duelbook and its subcommands.
@@ -944,6 +960,9 @@ local function OnSlash(msg)
       ns.PrintWhoDebug()
     end
     ns.Print("Version: " .. tostring(ns.VERSION or ns.ADDON_VERSION))
+    if ns.PrintSaveStats then
+      ns.PrintSaveStats()
+    end
     ns.db.settings.debug = not ns.db.settings.debug
     if ns.db.settings.debug then
       ns.Print("Debug lines are ON. Ignored duels will explain why.")
@@ -1018,7 +1037,20 @@ local function OnSlash(msg)
 
   if command == "rebuildratings" then
     if ns.RebuildRatings then
-      ns.RebuildRatings(false)
+      local ok = pcall(ns.RebuildRatings, false)
+      if not ok and ns.RestoreLatestRatingSnapshot then
+        ns.RestoreLatestRatingSnapshot()
+        ns.Print("Rebuild failed. Restored the latest rating snapshot.")
+      end
+    end
+    return
+  end
+
+  if command == "selftest" then
+    if ns.RunSelfTest then
+      ns.RunSelfTest()
+    else
+      ns.Print("The selftest code is not loaded.")
     end
     return
   end
@@ -1208,6 +1240,7 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("PLAYER_LOGOUT")
 
 -- ADDON_LOADED: our saved data is ready. PLAYER_LOGIN: the player is in the world.
 frame:SetScript("OnEvent", function(_, event, ...)
@@ -1297,6 +1330,13 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end
     if ns.OnMatchLogin then
       ns.SafeHandler("match login", ns.OnMatchLogin)
+    end
+    if ns.OnStoreLogin then
+      ns.SafeHandler("store login", ns.OnStoreLogin)
+    end
+  elseif ev == "PLAYER_LOGOUT" then
+    if ns.MarkCleanSave then
+      ns.MarkCleanSave()
     end
   else
     if ns.HandleCaptureEvent then

@@ -298,6 +298,15 @@ function ns.RefreshOptions()
   PaintCheck(frame.debugCheck)
   PaintCheck(frame.armourCheck)
   PaintCheck(frame.notifyCheck)
+  PaintCheck(frame.witnessCheck)
+  PaintCheck(frame.bannerCheck)
+  PaintCheck(frame.bannerSoundCheck)
+  if frame.victoryPick and ns.ToastSoundLabel then
+    frame.victoryPick:SetText(ns.ToastSoundLabel("win"))
+  end
+  if frame.defeatPick and ns.ToastSoundLabel then
+    frame.defeatPick:SetText(ns.ToastSoundLabel("loss"))
+  end
   if frame.factionText then
     local resolved = ns.ResolveFactionTheme and ns.ResolveFactionTheme() or "neutral"
     frame.factionText:SetText("Theme: " .. tostring(s.factionTheme or "auto") .. " (" .. tostring(resolved) .. ")")
@@ -345,7 +354,7 @@ end
 
 local function BuildOptions()
   local frame = CreateFrame("Frame", OPTIONS_NAME, UIParent)
-  Paint(frame, 440, 560)
+  Paint(frame, 440, 640)
   frame:SetFrameStrata("DIALOG")
   frame:EnableMouse(true)
   frame:SetMovable(true)
@@ -456,6 +465,14 @@ local function BuildOptions()
     end
   end)
 
+  frame.resetToast = Button(window, "Reset toast position", 180, 22, false)
+  frame.resetToast:SetPoint("TOPLEFT", window, "TOPLEFT", 0, -340)
+  frame.resetToast:SetScript("OnClick", function()
+    if ns.ResetToastPosition then
+      ns.ResetToastPosition()
+    end
+  end)
+
   frame.armourCheck = MakeCheck(window, "Shoulder armor", 0, -216, function()
     return Setting().showArmour ~= false
   end, function(value)
@@ -512,6 +529,51 @@ local function BuildOptions()
     end)
   end
 
+  frame.bannerCheck = MakeCheck(alerts, "Show duel result banner", 0, -164, function()
+    return Setting().showDuelBanner ~= false
+  end, function(value)
+    Setting().showDuelBanner = value and true or false
+  end)
+  frame.bannerSoundCheck = MakeCheck(alerts, "Banner sound", 0, -196, function()
+    return Setting().bannerSound ~= false
+  end, function(value)
+    Setting().bannerSound = value and true or false
+  end)
+  frame.victoryLabel = Label(alerts, "Victory sound", 12)
+  frame.victoryLabel:SetPoint("TOPLEFT", alerts, "TOPLEFT", 0, -232)
+  frame.victoryPick = Button(alerts, "DuelBook Announcer", 170, 22, false)
+  frame.victoryPick:SetPoint("TOPLEFT", alerts, "TOPLEFT", 0, -254)
+  frame.victoryPick:SetScript("OnClick", function()
+    if ns.CycleToastSound then
+      ns.CycleToastSound("win")
+    end
+    ns.RefreshOptions()
+  end)
+  frame.victoryPreview = Button(alerts, "Preview", 72, 22, false)
+  frame.victoryPreview:SetPoint("LEFT", frame.victoryPick, "RIGHT", 8, 0)
+  frame.victoryPreview:SetScript("OnClick", function()
+    if ns.PreviewToastSound then
+      ns.PreviewToastSound("win")
+    end
+  end)
+  frame.defeatLabel = Label(alerts, "Defeat sound", 12)
+  frame.defeatLabel:SetPoint("TOPLEFT", alerts, "TOPLEFT", 0, -286)
+  frame.defeatPick = Button(alerts, "DuelBook Announcer", 170, 22, false)
+  frame.defeatPick:SetPoint("TOPLEFT", alerts, "TOPLEFT", 0, -308)
+  frame.defeatPick:SetScript("OnClick", function()
+    if ns.CycleToastSound then
+      ns.CycleToastSound("loss")
+    end
+    ns.RefreshOptions()
+  end)
+  frame.defeatPreview = Button(alerts, "Preview", 72, 22, false)
+  frame.defeatPreview:SetPoint("LEFT", frame.defeatPick, "RIGHT", 8, 0)
+  frame.defeatPreview:SetScript("OnClick", function()
+    if ns.PreviewToastSound then
+      ns.PreviewToastSound("loss")
+    end
+  end)
+
   local share = frame.panels.share
   frame.shareText = Label(share, "Sharing", 12)
   frame.shareText:SetPoint("TOPLEFT", share, "TOPLEFT", 0, 0)
@@ -544,6 +606,22 @@ local function BuildOptions()
     end
     ns.RefreshOptions()
   end)
+  frame.witnessCheck = MakeCheck(share, "Count only witnessed duels", 0, -68, function()
+    return ns.CountOnlyWitnessed and ns.CountOnlyWitnessed() or false
+  end, function(value)
+    if ns.SetCountOnlyWitnessed then
+      ns.SetCountOnlyWitnessed(value)
+    end
+  end)
+  frame.witnessNote = Label(share, "Off during the test season. Turns on at official release.", 11)
+  frame.witnessNote:SetPoint("TOPLEFT", share, "TOPLEFT", 0, -96)
+  if frame.witnessNote.SetWidth then
+    frame.witnessNote:SetWidth(390)
+  end
+  if frame.witnessNote.SetTextColor then
+    frame.witnessNote:SetTextColor(C_MUTED[1], C_MUTED[2], C_MUTED[3])
+  end
+
   frame.ratedStatus = Label(share, "", 12)
   frame.ratedStatus:SetPoint("TOPLEFT", share, "TOPLEFT", 0, -128)
   if frame.ratedStatus.SetWidth then

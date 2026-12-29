@@ -1,3 +1,4 @@
-# WoW textures must stay binary. Do not convert line endings.
+# WoW textures and sounds must stay binary. Do not convert line endings.
 *.tga binary
 *.png binary
+*.ogg binary

@@ -33,9 +33,31 @@ ns.WEEKLY_RESET_HOUR = 15
 ns.WEEKLY_RESET_MINUTE = 0
 
 -- false: unconfirmed reported duels still update the Public Ladder, but are marked.
--- true: only local captures and confirmed reports change ratings.
--- Leave this false unless the owner later asks for confirmed-only ratings.
+-- true: only witnessed duels change ratings. A witnessed duel has a report
+-- from a third addon user who was not one of the duelists.
+-- Default OFF during the test season. It turns ON at official release.
 ns.PUBLIC_LADDER_CONFIRMED_ONLY = false
+
+function ns.CountOnlyWitnessed()
+  if ns.db and ns.db.settings and ns.db.settings.countOnlyWitnessed ~= nil then
+    return ns.db.settings.countOnlyWitnessed and true or false
+  end
+  if ns.TEST_SEASON then
+    return false
+  end
+  return true
+end
+
+function ns.SetCountOnlyWitnessed(value)
+  if not ns.db then
+    ns.InitDB()
+  end
+  ns.db.settings.countOnlyWitnessed = value and true or false
+  ns.PUBLIC_LADDER_CONFIRMED_ONLY = ns.db.settings.countOnlyWitnessed
+  if ns.RebuildRatings then
+    ns.RebuildRatings(true)
+  end
+end
 
 -- Round to the nearest whole number. Lua 5.1 has no math.round.
 local function RoundRating(value)
@@ -355,8 +377,8 @@ function ns.ShouldCountDuelForLadder(duel)
   if not duel or IsFakeTestDuel(duel) or not duel.winner or not duel.loser then
     return false
   end
-  if ns.PUBLIC_LADDER_CONFIRMED_ONLY then
-    if duel.reported and duel.confirm ~= "confirmed" and not duel.localSeen then
+  if ns.CountOnlyWitnessed and ns.CountOnlyWitnessed() then
+    if not duel.witnessed then
       return false
     end
   end
@@ -435,7 +457,145 @@ local function ReplayDuel(duel, seasonTable, pairCounts)
   return true
 end
 
--- Wipe the active ratings table and replay saved history, oldest first.
+local function CopyRatingRow(row)
+  if type(row) ~= "table" then
+    return nil
+  end
+  return {
+    name = row.name,
+    publicElo = row.publicElo or row.rating or ns.RATING_START,
+    rating = row.rating or row.publicElo or ns.RATING_START,
+    wins = row.wins or 0,
+    losses = row.losses or 0,
+    lastDuelTime = row.lastDuelTime or 0,
+  }
+end
+
+local function CopySeasonBrackets(src)
+  local dest = ns.EmptyBracketSeason()
+  if type(src) ~= "table" then
+    return dest
+  end
+  for key, rows in pairs(src) do
+    if type(rows) == "table" then
+      dest[key] = dest[key] or {}
+      for name, row in pairs(rows) do
+        local copy = CopyRatingRow(row)
+        if copy then
+          copy.name = copy.name or name
+          dest[key][name] = copy
+        end
+      end
+    end
+  end
+  return dest
+end
+
+local function CopyPairCounts(src)
+  local dest = {}
+  if type(src) ~= "table" then
+    return dest
+  end
+  for key, value in pairs(src) do
+    dest[key] = value
+  end
+  return dest
+end
+
+local function EnsureRatingBase()
+  if type(ns.db.ratingBase) ~= "table" then
+    ns.db.ratingBase = {}
+  end
+  local season = ns.TEST_SEASON and "alpha" or "release"
+  if type(ns.db.ratingBase[season]) ~= "table" then
+    ns.db.ratingBase[season] = {
+      brackets = ns.EmptyBracketSeason(),
+      pairCounts = {},
+      folded = 0,
+    }
+  end
+  if type(ns.db.ratingBase[season].brackets) ~= "table" then
+    ns.db.ratingBase[season].brackets = ns.EmptyBracketSeason()
+  end
+  if type(ns.db.ratingBase[season].pairCounts) ~= "table" then
+    ns.db.ratingBase[season].pairCounts = {}
+  end
+  return ns.db.ratingBase[season]
+end
+
+local function PushRatingSnapshot()
+  if type(ns.db.ratingSnapshots) ~= "table" then
+    ns.db.ratingSnapshots = {}
+  end
+  local season = ns.TEST_SEASON and "alpha" or "release"
+  ns.db.ratingSnapshots[#ns.db.ratingSnapshots + 1] = {
+    time = ns.Now and ns.Now() or 0,
+    season = season,
+    brackets = CopySeasonBrackets(ns.db.publicElo and ns.db.publicElo[season]),
+  }
+  while #ns.db.ratingSnapshots > (ns.RATING_SNAPSHOT_MAX or 3) do
+    table.remove(ns.db.ratingSnapshots, 1)
+  end
+end
+
+function ns.RestoreLatestRatingSnapshot()
+  local snaps = ns.db and ns.db.ratingSnapshots
+  if type(snaps) ~= "table" or #snaps == 0 then
+    return false
+  end
+  local snap = snaps[#snaps]
+  local season = snap.season or (ns.TEST_SEASON and "alpha" or "release")
+  ns.db.publicElo[season] = CopySeasonBrackets(snap.brackets)
+  if season == "alpha" then
+    ns.db.testRatings = ns.db.publicElo.alpha["60"]
+  else
+    ns.db.ratings = ns.db.publicElo.release["60"]
+  end
+  return true
+end
+
+-- Fold the oldest duels into the rating base, then keep the newest maxKeep rows.
+function ns.FoldOldDuels(maxKeep)
+  if not ns.db then
+    ns.InitDB()
+  end
+  maxKeep = maxKeep or ns.MAX_DUELS or 3000
+  local duels = SortedDuels(ns.db.duels or {})
+  if #duels <= maxKeep then
+    return 0
+  end
+  local drop = #duels - maxKeep
+  local base = EnsureRatingBase()
+  local brackets = CopySeasonBrackets(base.brackets)
+  local pairCounts = CopyPairCounts(base.pairCounts)
+  for i = 1, drop do
+    local duel = duels[i]
+    if ns.TEST_SEASON or (duel and not duel.test and duel.season ~= "alpha") then
+      ReplayDuel(duel, brackets, pairCounts)
+    end
+  end
+  local kept = {}
+  local keptDays = {}
+  for i = drop + 1, #duels do
+    kept[#kept + 1] = duels[i]
+    keptDays[ServerDay(duels[i] and duels[i].serverTime)] = true
+  end
+  local keptPairs = {}
+  for key, value in pairs(pairCounts) do
+    local day = string.match(key, "\t([^\t]+)$")
+    if day and keptDays[day] then
+      keptPairs[key] = value
+    end
+  end
+  base.brackets = brackets
+  base.pairCounts = keptPairs
+  base.folded = (base.folded or 0) + drop
+  ns.db.duels = kept
+  ns.RebuildRatings(true)
+  return drop
+end
+
+-- Start from the folded rating base, then replay the kept duel records.
 -- Fake testduel rows are skipped. Duel history itself is not deleted.
 -- During the test season this rebuilds testRatings and leaves real ratings empty.
 -- quiet = true skips the chat summary (used on first load).
@@ -446,10 +606,11 @@ function ns.RebuildRatings(quiet)
 
   local counted = 0
   local duels = SortedDuels(ns.db.duels or {})
-  local pairCounts = {}
+  local base = EnsureRatingBase()
+  local pairCounts = CopyPairCounts(base.pairCounts)
 
   if ns.TEST_SEASON then
-    ns.db.publicElo.alpha = ns.EmptyBracketSeason()
+    ns.db.publicElo.alpha = CopySeasonBrackets(base.brackets)
     ns.db.testRatings = ns.db.publicElo.alpha["60"]
     for i = 1, #duels do
       if ReplayDuel(duels[i], ns.db.publicElo.alpha, pairCounts) then
@@ -460,7 +621,7 @@ function ns.RebuildRatings(quiet)
     ns.db.publicElo.release = ns.EnsureSeasonBrackets and ns.EnsureSeasonBrackets(ns.db.publicElo.release) or ns.EmptyBracketSeason()
     ns.db.ratingsMeta.testBuiltFromHistory = true
   else
-    ns.db.publicElo.release = ns.EmptyBracketSeason()
+    ns.db.publicElo.release = CopySeasonBrackets(base.brackets)
     ns.db.ratings = ns.db.publicElo.release["60"]
     for i = 1, #duels do
       local duel = duels[i]
@@ -472,6 +633,13 @@ function ns.RebuildRatings(quiet)
       end
     end
     ns.db.ratingsMeta.builtFromHistory = true
+  end
+
+  PushRatingSnapshot()
+  if ns.PruneSavedData and not ns.pruneInsideRebuild then
+    ns.pruneInsideRebuild = true
+    ns.PruneSavedData("rebuild")
+    ns.pruneInsideRebuild = false
   end
 
   if not quiet then
@@ -554,6 +722,11 @@ function ns.ResetTestSeason(confirmWord)
   ns.db.publicElo.alpha = ns.EmptyBracketSeason()
   ns.db.testRatings = ns.db.publicElo.alpha["60"]
   ns.db.publicElo.release = ns.EnsureSeasonBrackets and ns.EnsureSeasonBrackets(ns.db.publicElo.release) or ns.EmptyBracketSeason()
+  if type(ns.db.ratingBase) ~= "table" then
+    ns.db.ratingBase = {}
+  end
+  ns.db.ratingBase.alpha = { brackets = ns.EmptyBracketSeason(), pairCounts = {}, folded = 0 }
+  ns.db.ratingSnapshots = {}
   if type(ns.db.ratings) ~= "table" then
     ns.db.ratings = {}
   end

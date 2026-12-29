@@ -4,6 +4,23 @@ All notable changes to DuelBook are listed here. The format follows [Keep a Chan
 
 DuelBook is in an alpha test season. Ratings shown now reset at the full release.
 
+## [0.7.5] - 2026-12-29
+
+### Added
+
+- `/duelbook selftest` checks saved data, the window, tabs, brackets, options, minimap, notifications, Elo, duel parse, sharing, toast, and sounds. It does not change real duels or ratings.
+- Win and loss toasts with the DuelBook wordmark, the result, and the rating change. Options can hide the banner or its sound.
+- Victory and Defeat sound pickers. Both default to `DuelBook Announcer`. Until recorded lines are added, those files play the synthesized Classic clips.
+- `Count only witnessed duels` option. It is off during the test season and turns on at the official release.
+- Save-safety notice if the previous session did not log out cleanly.
+
+### Changed
+
+- Share messages are limited per sender, and incoming fields are checked before a row is saved.
+- Saved duels are capped at 3000. Older rows fold into the rating base so ratings stay the same.
+- Ladder window polish: bracket text on the title row, bare rank marks, text tabs, and a lock glyph on Ranked and Leagues.
+- Offline tests use a stricter client stub. Schema stays 9. Test season stays on.
+
 ## [0.7.4] - 2026-12-29
 
 ### Fixed

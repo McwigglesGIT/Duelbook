@@ -3,16 +3,18 @@
 Level-bracket public duel tracker for World of Warcraft: Forever.
 
 <p>
-  <img src="docs/images/ui-0.7.2-horde.png" alt="DuelBook 0.7.2 Horde Public Ladder" width="48%">
-  <img src="docs/images/ui-0.7.2-alliance.png" alt="DuelBook 0.7.2 Alliance Public Ladder" width="48%">
+  <img src="docs/images/ui-0.7.5-horde.png" alt="DuelBook 0.7.5 Horde Public Ladder" width="48%">
+  <img src="docs/images/ui-0.7.5-alliance.png" alt="DuelBook 0.7.5 Alliance Public Ladder" width="48%">
 </p>
+
+![DuelBook 0.7.5 duel result toasts](docs/images/ui-0.7.5-toasts.png)
 
 ![Interface 16001](https://img.shields.io/badge/Interface-16001-blue)
 ![Lua 5.1](https://img.shields.io/badge/Lua-5.1-blue)
 
 DuelBook records nearby same-bracket duels and keeps an all-time public Elo ladder for each level bracket. Ranked Weekly and Leagues are coming soon. Data stays on the player's computer and is shared peer-to-peer with other DuelBook users.
 
-Current version: **0.7.4**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
+Current version: **0.7.5**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ## Features
 
@@ -21,12 +23,17 @@ Current version: **0.7.4**. See [CHANGELOG.md](CHANGELOG.md) for the full histor
 - Public Elo ladders per bracket. Ladder and Recent open on the player's own bracket.
 - Elo starts at 1500. K is 40 for the first 19 counted games, then 24, or 16 from 2200. Provisional ratings show a muted `?`.
 - Only the first 3 counted public duels per pair per server day change ratings.
-- Ranked and Leagues tabs are visible, greyed, and marked Soon.
-- Peer-to-peer sharing over addon messages, with a hidden custom channel as fallback.
+- Ranked and Leagues tabs stay locked, with a lock glyph and a coming-soon tooltip.
+- Peer-to-peer sharing over addon messages, with a hidden custom channel as fallback. Incoming share messages are rate-limited and checked before a row is saved.
 - Version check: a newer DuelBook on another client notifies once per session.
 - Live main window with Ladder, Ranked, Leagues, Recent, and Notifications tabs.
 - Notifications tab for addon notices, with an unread badge. Chat stays for slash-command answers.
 - Options window for scale, lock, opacity, alerts, sharing, bugs, and about.
+- `/duelbook selftest` runs in-game checks for saved data, the window, tabs, Elo, sharing, toasts, and sounds, then prints a pass/fail summary.
+- Win and loss toasts with the DuelBook wordmark, the result, and the rating change. Drag to move, click to open the Ladder. Options can hide the banner or its sound.
+- Victory and Defeat sound pickers. Both default to `DuelBook Announcer`. Until recorded lines are added, those files play the synthesized Classic clips, with fallback to Classic, a built-in sound, then silence.
+- `Count only witnessed duels` is off during the test season and turns on at the official release.
+- Save-safety notice if the previous session did not log out cleanly. Saved duels are capped at 3000; older rows fold into the rating base.
 - In-game bug capture, a red dot on the options cog, and a copy-to-issue export.
 - Horde and Alliance faction themes with matching pauldron art. Neutral uses gold/bronze and no pauldrons.
 - Round minimap button: left-click toggles the window, right-click opens Options.
@@ -41,11 +48,13 @@ Current version: **0.7.4**. See [CHANGELOG.md](CHANGELOG.md) for the full histor
 ```
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/DuelBook.toc
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/Minimap.lua
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/Toast.lua
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Horde-Pauldron-Left.tga
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Alliance-Pauldron-Left.tga
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Victory.ogg
 ```
 
-3. Restart the client after the first install, and whenever a new file is added. Later Lua edits need `/reload`.
+3. Restart the client after the first install, and whenever a new file is added. New or changed sound files also need a full client restart. Later Lua edits need `/reload`.
 4. On the character screen, open **AddOns** and enable DuelBook.
 5. Log in. A DuelBook line in chat confirms the addon loaded.
 
@@ -64,6 +73,7 @@ From this repository, the drop-in folder is `DuelBook/` at the top level. The `M
 | `/duelbook notifications` | Open the Notifications tab |
 | `/duelbook minimap` | Show or hide the minimap button |
 | `/duelbook minimap reset` | Put the minimap button back at its default angle |
+| `/duelbook selftest` | Run the in-game checks and print a pass/fail summary |
 | `/duelbook signup` | Ranked Weekly is coming soon |
 | `/duelbook withdraw` | Ranked Weekly is coming soon |
 | `/duelbook match` | Ranked Weekly is coming soon |
@@ -108,16 +118,20 @@ Load order is set in `DuelBook/DuelBook.toc`. `Bindings.xml` is loaded by the cl
 | `Bugs.lua` | Captures DuelBook errors and player reports, and builds the Markdown export |
 | `Levels.lua` | Learns levels from visible units, cache, and a quiet `/who` queue |
 | `Rating.lua` | Public Elo math, rebuild, and the per-bracket public ladders |
+| `Store.lua` | Storage caps, rating base, and save-safety helpers |
 | `Capture.lua` | Parses duel result lines and applies the same-bracket gate |
 | `Comm.lua` | Peer-to-peer sharing of levels, duels, and version checks |
 | `Rated.lua` | Ranked Weekly helpers. The Ranked tab stays locked |
 | `Match.lua` | Ranked pairing helpers. Open-queue matchmaking is currently off |
 | `UI.lua` | Main window, bracket filters, Notifications tab, faction theme, and live refresh |
+| `Toast.lua` | Win and loss toasts, banner sounds, and sound fallback |
 | `Minimap.lua` | Round minimap button, drag, tooltip, and unread badge |
-| `Options.lua` | Options window, report dialog, and copy box |
+| `Options.lua` | Options window, report dialog, copy box, and sound pickers |
+| `SelfTest.lua` | `/duelbook selftest` in-game checks |
 | `CommTest.lua` | `/duelbook commtest` transport check |
 | `Bindings.xml` | Key binding that toggles the window |
 | `Media/*.tga` | Horde and Alliance pauldron art, plus chamfered corner pieces |
+| `Media/*.ogg` | Victory and Defeat clips, including placeholder Announcer files |
 
 Data flow:
 
@@ -126,8 +140,9 @@ Data flow:
 3. **Rating** updates that bracket's public Elo when both players share a bracket.
 4. **Rated / Match** keep Ranked Weekly locked until Season 1.
 5. **Comm** shares reports with other DuelBook users and checks peer versions.
-6. **Bugs** records DuelBook errors and player reports.
-7. **UI / Minimap / Options** redraw the ladder, notifications, minimap button, and settings.
+6. **Store** caps saved duels and stamps a clean logout.
+7. **Bugs** records DuelBook errors and player reports.
+8. **UI / Toast / Minimap / Options** redraw the ladder, result toasts, minimap button, and settings.
 
 Saved data lives in `DuelBookDB`. `schemaVersion` is currently **9**. On load, missing keys are filled in and older ratings are copied forward. Existing rows are kept. Captured issues live in `DuelBookDB.bugs`. Notices live in `DuelBookDB.notifications`.
 
@@ -138,7 +153,7 @@ While `TEST_SEASON` is true in `Core.lua`, real captured public duels update the
 - No trade or gold handling. No wagering. Ratings are never tied to gold.
 - No donation prompts in game.
 - Written for Lua 5.1. Newer or optional game APIs are guarded.
-- Checked with luacheck and the offline Lua 5.1 tests in `tools/`. From the repo root: `luacheck DuelBook tools`, `lua5.1 tools/test_step10.lua`, and `lua5.1 tools/test_setfont.lua`.
+- Checked with luacheck and the offline Lua 5.1 tests in `tools/`. From the repo root: `luacheck DuelBook tools`, `lua5.1 tools/test_step11.lua`, and `lua5.1 tools/test_setfont.lua`.
 
 ## Reporting bugs
 
@@ -169,7 +184,7 @@ Feature ideas can go in a [feature request](https://github.com/McwigglesGIT/Duel
 - **Leagues:** coming soon. Private, user-created brackets that never change ratings.
 - Full release: turn the test season off. Test-season ratings reset; the release ladder starts empty.
 
-Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/). Earlier mocks stay in [`docs/images/`](docs/images/).
+Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/), including the 0.7.5 notes in `STEP11.md` and the release checklist. Earlier mocks stay in [`docs/images/`](docs/images/).
 
 ## Status
 

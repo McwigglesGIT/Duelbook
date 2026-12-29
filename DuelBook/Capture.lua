@@ -62,6 +62,9 @@ local function RememberSkip(reason, winner, loser, outcome)
   end
   ns.Notify("Ignored a duel" .. who .. ". " .. reason, "warn")
   ns.Debug("Skip detail: outcome=" .. tostring(outcome) .. " reason=" .. tostring(reason))
+  if ns.AnnounceSkippedDuel then
+    ns.AnnounceSkippedDuel(winner, loser, reason)
+  end
 end
 
 -- Strip chat decorations so the remaining text is the plain system line.
@@ -562,9 +565,16 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
   end
   ns.SaveDuel(record)
   lastCounted = record
+  local rankBefore
+  if ns.PlayerLadderRank then
+    rankBefore = ns.PlayerLadderRank(bracket)
+  end
   -- Step 3: update Elo ratings for real counted duels. TEST rows are ignored there.
   if ns.ApplyRatedDuel then
     ns.ApplyRatedDuel(record)
+  end
+  if ns.AnnounceRecordedDuel then
+    ns.SafeHandler("duel toast", ns.AnnounceRecordedDuel, record, rankBefore)
   end
   if not isTest and ns.BroadcastDuel then
     ns.BroadcastDuel(record)
@@ -894,14 +904,20 @@ function ns.InitCapture()
       or event == "PLAYER_FOCUS_CHANGED"
       or event == "GROUP_ROSTER_UPDATE"
       or event == "PARTY_MEMBERS_CHANGED"
-      or event == "RAID_ROSTER_UPDATE"
-      or event == "DUEL_FINISHED" then
+      or event == "RAID_ROSTER_UPDATE" then
       ns.RememberVisibleUnits()
+    elseif event == "DUEL_FINISHED" then
+      ns.duelInProgress = false
+      ns.RememberVisibleUnits()
+      if ns.prunePending and ns.PruneSavedData then
+        ns.PruneSavedData("after duel")
+      end
     elseif event == "NAME_PLATE_UNIT_ADDED" then
       ns.RememberUnit(arg1)
     elseif event == "DUEL_REQUESTED" then
       -- This event fires for the challenged player. arg1 is the challenger name
       -- on some clients; target/player levels are refreshed either way.
+      ns.duelInProgress = true
       ns.RememberVisibleUnits()
       if type(arg1) == "string" and not ns.IsSecret(arg1) then
         ns.Debug("Duel requested by " .. arg1)

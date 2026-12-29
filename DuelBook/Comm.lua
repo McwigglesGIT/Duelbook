@@ -18,6 +18,8 @@ ns.SHARE_MAX_LEN = 200
 ns.SHARE_SEND_LIMIT = 4
 ns.SHARE_SEND_WINDOW = 10
 ns.SHARE_RECV_LIMIT = 8
+ns.SHARE_RECV_PER_MINUTE = 30
+ns.SEEN_SHARE_SECONDS = 600
 ns.DUEL_ID_WINDOW = 60
 ns.DUEL_MATCH_SECONDS = 90
 
@@ -25,6 +27,7 @@ local commReady = false
 local sendTimes = {}
 local sendQueue = {}
 local recvTimes = {}
+local recvMinute = {}
 local lastAnnounceAt = 0
 local channelId = nil
 local channelFilterOn = false
@@ -137,6 +140,14 @@ local function RefreshConfirm(duel)
   elseif duel.reported then
     duel.confirm = "unconfirmed"
   end
+  local witnessed = false
+  for name in pairs(reporters) do
+    if name ~= duel.winner and name ~= duel.loser then
+      witnessed = true
+      break
+    end
+  end
+  duel.witnessed = witnessed
 end
 
 function ns.MarkLocalDuel(duel)
@@ -383,6 +394,12 @@ local function NameOk(name)
   if string.find(name, "|", 1, true) then
     return nil
   end
+  -- Realm names are one to three words of letters, with an optional apostrophe.
+  if not string.match(name, "^%a[%a']*$")
+    and not string.match(name, "^%a[%a']* %a[%a']*$")
+    and not string.match(name, "^%a[%a']* %a[%a']* %a[%a']*$") then
+    return nil
+  end
   return name
 end
 
@@ -510,9 +527,34 @@ local function SenderAllowed(sender)
     recvTimes[sender] = bucket
     return false
   end
+  local minute = recvMinute[sender] or {}
+  minute = PruneTimes(minute, 60)
+  if #minute >= (ns.SHARE_RECV_PER_MINUTE or 30) then
+    recvMinute[sender] = minute
+    return false
+  end
   bucket[#bucket + 1] = NowClock()
+  minute[#minute + 1] = NowClock()
   recvTimes[sender] = bucket
+  recvMinute[sender] = minute
   return true
+end
+
+local function SeenShareBefore(sender, text)
+  if not ns.db then
+    return false
+  end
+  if type(ns.db.seenShare) ~= "table" then
+    ns.db.seenShare = {}
+  end
+  local key = tostring(sender or "") .. "\t" .. tostring(text or "")
+  local stamp = tonumber(ns.db.seenShare[key])
+  local now = ns.Now()
+  if stamp and (now - stamp) < (ns.SEEN_SHARE_SECONDS or 600) then
+    return true
+  end
+  ns.db.seenShare[key] = now
+  return false
 end
 
 local function SendRaw(payload)
@@ -657,7 +699,7 @@ local function AcceptAnnounce(msg, sender)
     ns.ResolvePendingDuels()
   end
   -- Peers without a version field are left alone.
-  if msg.addonVersion and msg.addonVersion ~= "" then
+  if msg.addonVersion and msg.addonVersion ~= "" and type(msg.addonVersion) == "string" and string.len(msg.addonVersion) <= 16 then
     ns.NotePeerVersion(msg.addonVersion, sender or name)
   end
   ns.Debug("Shared level: " .. name .. " = " .. tostring(msg.level) .. " from " .. tostring(sender))
@@ -758,12 +800,23 @@ function ns.HandleSharePayload(text, sender)
     return false
   end
   if not SenderAllowed(sender or "?") then
-    ns.Debug("Share rate limit dropped a message from " .. tostring(sender))
+    ns.LogEvent("share", "rate limited " .. tostring(sender))
+    ns.Debug("rate limited " .. tostring(sender))
+    return false
+  end
+  if SeenShareBefore(sender, text) then
+    ns.Debug("Ignored duplicate share message from " .. tostring(sender))
     return false
   end
   local msg, err = ns.DecodeShareMessage(text)
   if not msg then
     ns.Debug("Ignored share message: " .. tostring(err))
+    return false
+  end
+  if msg.kind == "A" and (not NameOk(msg.name) or not LevelOk(msg.level)) then
+    return false
+  end
+  if msg.kind == "D" and (not NameOk(msg.winner) or not NameOk(msg.loser) or not LevelOk(msg.winnerLevel) or not LevelOk(msg.loserLevel) or not StampOk(msg.stamp)) then
     return false
   end
   if msg.kind == "A" then
