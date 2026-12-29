@@ -174,12 +174,13 @@ loadAddonFile("DuelBook/Comm.lua")
 loadAddonFile("DuelBook/Rated.lua")
 loadAddonFile("DuelBook/Match.lua")
 loadAddonFile("DuelBook/UI.lua")
+loadAddonFile("DuelBook/Minimap.lua")
 loadAddonFile("DuelBook/CommTest.lua")
 
 DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 
-check("schema is 6", DuelBookDB.schemaVersion == 6)
+check("schema is 7", DuelBookDB.schemaVersion == 7)
 check("share starts on", DuelBookDB.settings.shareEnabled == true)
 check("confirmed-only switch defaults off", ns.PUBLIC_LADDER_CONFIRMED_ONLY == false)
 

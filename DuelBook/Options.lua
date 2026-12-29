@@ -297,6 +297,7 @@ function ns.RefreshOptions()
   PaintCheck(frame.flashCheck)
   PaintCheck(frame.debugCheck)
   PaintCheck(frame.armourCheck)
+  PaintCheck(frame.notifyCheck)
   if frame.factionText then
     local resolved = ns.ResolveFactionTheme and ns.ResolveFactionTheme() or "neutral"
     frame.factionText:SetText("Theme: " .. tostring(s.factionTheme or "auto") .. " (" .. tostring(resolved) .. ")")
@@ -306,11 +307,28 @@ function ns.RefreshOptions()
     local state = s.shareEnabled == false and "off" or "on"
     frame.shareText:SetText("Sharing is " .. state .. ". Transport: " .. tostring(transport) .. ".")
   end
+  local openQueue = ns.RatedOpenQueue and ns.RatedOpenQueue()
   if frame.resetText then
-    frame.resetText:SetText(string.format("Daily reset: %02d:%02d", s.ratedResetHour or 18, s.ratedResetMinute or 0))
+    if openQueue then
+      if frame.resetText.Show then frame.resetText:Show() end
+      frame.resetText:SetText(string.format("Daily reset: %02d:%02d", s.ratedResetHour or 18, s.ratedResetMinute or 0))
+    else
+      frame.resetText:Hide()
+    end
   end
-  if frame.ratedStatus and ns.GetRatedStatusStrip then
-    frame.ratedStatus:SetText(ns.GetRatedStatusStrip())
+  if frame.resetEdit then
+    if openQueue then frame.resetEdit:Show() else frame.resetEdit:Hide() end
+  end
+  if frame.resetSave then
+    if openQueue then frame.resetSave:Show() else frame.resetSave:Hide() end
+  end
+  if frame.ratedStatus then
+    if openQueue and ns.GetRatedStatusStrip then
+      frame.ratedStatus:Show()
+      frame.ratedStatus:SetText(ns.GetRatedStatusStrip())
+    else
+      frame.ratedStatus:Hide()
+    end
   end
   if frame.verbosityText then
     frame.verbosityText:SetText("Chat: " .. tostring(s.chatVerbosity or "normal"))
@@ -423,15 +441,22 @@ local function BuildOptions()
   end)
 
   frame.minimapCheck = MakeCheck(window, "Show minimap button", 0, -184, function()
+    if ns.MinimapHidden then
+      return not ns.MinimapHidden()
+    end
     return Setting().minimapShown ~= false
   end, function(value)
-    Setting().minimapShown = value and true or false
+    if ns.SetMinimapHidden then
+      ns.SetMinimapHidden(not value)
+    else
+      Setting().minimapShown = value and true or false
+    end
     if ns.ApplyWindowSettings then
       ns.ApplyWindowSettings()
     end
   end)
 
-  frame.armourCheck = MakeCheck(window, "Show armour decorations", 0, -216, function()
+  frame.armourCheck = MakeCheck(window, "Shoulder armor", 0, -216, function()
     return Setting().showArmour ~= false
   end, function(value)
     Setting().showArmour = value and true or false
@@ -469,13 +494,18 @@ local function BuildOptions()
   end, function(value)
     Setting().flashOnMatch = value and true or false
   end)
+  frame.notifyCheck = MakeCheck(alerts, "Also show notifications in chat", 0, -64, function()
+    return Setting().notifyInChat and true or false
+  end, function(value)
+    Setting().notifyInChat = value and true or false
+  end)
   frame.verbosityText = Label(alerts, "Chat: normal", 12)
-  frame.verbosityText:SetPoint("TOPLEFT", alerts, "TOPLEFT", 0, -72)
+  frame.verbosityText:SetPoint("TOPLEFT", alerts, "TOPLEFT", 0, -100)
   local verbs = { "quiet", "normal", "verbose" }
   for i = 1, #verbs do
     local word = verbs[i]
     local b = Button(alerts, word, 80, 22, false)
-    b:SetPoint("TOPLEFT", alerts, "TOPLEFT", (i - 1) * 88, -96)
+    b:SetPoint("TOPLEFT", alerts, "TOPLEFT", (i - 1) * 88, -124)
     b:SetScript("OnClick", function()
       Setting().chatVerbosity = word
       ns.RefreshOptions()
@@ -541,7 +571,7 @@ local function BuildOptions()
   frame.clearButton = Button(bugs, "Clear issues", 120, 22, false)
   frame.clearButton:SetPoint("TOPLEFT", bugs, "TOPLEFT", 0, -108)
   frame.clearButton:SetScript("OnClick", function()
-    ns.Print("Type /duelbook bugs clear confirm to clear captured issues.")
+    ns.Notify("Type /duelbook bugs clear confirm to clear captured issues.", "info")
   end)
 
   local about = frame.panels.about

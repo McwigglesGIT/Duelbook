@@ -1,4 +1,4 @@
--- Offline tests for DuelBook 0.7.0 options, bug capture, and armour decorations.
+-- Offline tests for DuelBook 0.7.1 options, bug capture, and armour decorations.
 
 local failed = 0
 local passed = 0
@@ -192,6 +192,7 @@ loadAddonFile("DuelBook/Comm.lua")
 loadAddonFile("DuelBook/Rated.lua")
 loadAddonFile("DuelBook/Match.lua")
 loadAddonFile("DuelBook/UI.lua")
+loadAddonFile("DuelBook/Minimap.lua")
 loadAddonFile("DuelBook/Options.lua")
 loadAddonFile("DuelBook/CommTest.lua")
 
@@ -211,8 +212,8 @@ DuelBookDB = {
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.0", ns.VERSION == "0.7.0" and ns.ADDON_VERSION == "0.7.0")
-check("schema is 6", DuelBookDB.schemaVersion == 6)
+check("version is 0.7.1", ns.VERSION == "0.7.1" and ns.ADDON_VERSION == "0.7.1")
+check("schema is 7", DuelBookDB.schemaVersion == 7)
 check("old scale survived migration", DuelBookDB.settings.windowScale == 1.1)
 check("old share choice survived", DuelBookDB.settings.shareEnabled == false)
 check("new lock default filled", DuelBookDB.settings.windowLocked == false)
@@ -264,7 +265,7 @@ end
 check("stored bugs are capped at 50", #DuelBookDB.bugs.list <= 50, tostring(#DuelBookDB.bugs.list))
 
 local report = ns.FormatBugReport("Ladder rows overlapped.")
-check("report includes version", string.find(report, "0.7.0", 1, true) ~= nil)
+check("report includes version", string.find(report, "0.7.1", 1, true) ~= nil)
 check("report includes the paste line", string.find(report, "Paste this at github.com/McwigglesGIT/Duelbook/issues/new", 1, true) ~= nil)
 check("report includes the description", string.find(report, "Ladder rows overlapped.", 1, true) ~= nil)
 check("report includes a captured error heading", string.find(report, "## Captured errors", 1, true) ~= nil)

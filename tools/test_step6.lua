@@ -169,14 +169,16 @@ loadAddonFile("DuelBook/Comm.lua")
 loadAddonFile("DuelBook/Rated.lua")
 loadAddonFile("DuelBook/Match.lua")
 loadAddonFile("DuelBook/UI.lua")
+loadAddonFile("DuelBook/Minimap.lua")
 loadAddonFile("DuelBook/CommTest.lua")
 
 DuelBookDB = nil
+ns.RATED_OPEN_QUEUE = true
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.0", ns.VERSION == "0.7.0" and ns.ADDON_VERSION == "0.7.0")
-check("schema is 6", DuelBookDB.schemaVersion == 6)
+check("version is 0.7.1", ns.VERSION == "0.7.1" and ns.ADDON_VERSION == "0.7.1")
+check("schema is 7", DuelBookDB.schemaVersion == 7)
 check("event log table exists", type(DuelBookDB.eventLog) == "table")
 check("ratedElo.alpha exists", type(DuelBookDB.ratedElo.alpha) == "table")
 check("reset hour defaults to 18", DuelBookDB.settings.ratedResetHour == 18)
@@ -198,8 +200,9 @@ printed = {}
 local refused = ns.RatedSignup()
 check("under-60 sign-up refused", refused == false)
 local sawWhy = false
-for i = 1, #printed do
-  if string.find(printed[i], "level 60", 1, true) then
+local notes = DuelBookDB.notifications or {}
+for i = 1, #notes do
+  if string.find(notes[i].text or "", "level 60", 1, true) then
     sawWhy = true
   end
 end
@@ -486,11 +489,11 @@ check("event log command runs", true)
 SlashCmdList["DUELBOOK"]("debug")
 local sawVersion = false
 for i = 1, #printed do
-  if string.find(printed[i], "Version: 0.7.0", 1, true) then
+  if string.find(printed[i], "Version: 0.7.1", 1, true) then
     sawVersion = true
   end
 end
-check("debug prints version 0.7.0", sawVersion)
+check("debug prints version 0.7.1", sawVersion)
 
 -- resettest clears rated alpha too.
 SlashCmdList["DUELBOOK"]("resettest confirm")

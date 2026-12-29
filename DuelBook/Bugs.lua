@@ -189,6 +189,9 @@ function ns.CaptureBug(message, hint, kind)
   CapList(bugs.list)
   MarkSession(row.id)
   ns.LogEvent("bug", "captured #" .. tostring(row.id) .. " " .. location)
+  if ns.Notify then
+    ns.Notify("Issue captured. Open Options, Bugs, or type /duelbook bugs.", "warn")
+  end
   return row
 end
 
@@ -198,7 +201,7 @@ function ns.SaveBugReport(text)
   text = string.gsub(text, "^%s+", "")
   text = string.gsub(text, "%s+$", "")
   if text == "" then
-    ns.Print("Write a short description first.")
+    ns.Notify("Write a short description first.", "warn")
     return nil
   end
   local report = {
@@ -214,7 +217,7 @@ function ns.SaveBugReport(text)
   bugs.reports[#bugs.reports + 1] = report
   CapList(bugs.reports)
   ns.LogEvent("bug", "player report #" .. tostring(report.id))
-  ns.Print("Bug report saved.")
+  ns.Tell("Bug report saved.", "info")
   return report
 end
 

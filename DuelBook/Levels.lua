@@ -373,7 +373,7 @@ function ns.AddPendingDuel(winner, loser, outcome)
   }
   ns.QueueWhoLookup(winner)
   ns.QueueWhoLookup(loser)
-  ns.Print("Waiting for levels: " .. winner .. " vs " .. loser .. ". The duel will count if both are 60.")
+  ns.Notify("Waiting for levels: " .. winner .. " vs " .. loser .. ". The duel will count if both are 60.", "info")
 end
 
 -- Save an ignored duel with one of the three step 4 reasons.
@@ -424,8 +424,8 @@ function ns.ResolvePendingDuels()
       else
         local reason = "not level 60"
         ns.RecordIgnoredDuel(pending.winner, pending.loser, pending.outcome, reason)
-        ns.Print("Ignored a duel (" .. pending.winner .. " vs " .. pending.loser .. "). " .. reason
-          .. " (saw " .. pending.winner .. " " .. winnerLevel .. ", " .. pending.loser .. " " .. loserLevel .. ")")
+        ns.Notify("Ignored a duel (" .. pending.winner .. " vs " .. pending.loser .. "). " .. reason
+          .. " (saw " .. pending.winner .. " " .. winnerLevel .. ", " .. pending.loser .. " " .. loserLevel .. ")", "warn")
       end
     elseif (now - (pending.queuedAt or now)) >= PENDING_SECONDS then
       local reason = "unknown level"
@@ -433,7 +433,7 @@ function ns.ResolvePendingDuels()
         reason = "duelist out of range"
       end
       ns.RecordIgnoredDuel(pending.winner, pending.loser, pending.outcome, reason)
-      ns.Print("Ignored a duel (" .. pending.winner .. " vs " .. pending.loser .. "). " .. reason)
+      ns.Notify("Ignored a duel (" .. pending.winner .. " vs " .. pending.loser .. "). " .. reason, "warn")
     else
       kept[#kept + 1] = pending
     end

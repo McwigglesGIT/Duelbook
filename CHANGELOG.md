@@ -4,6 +4,21 @@ All notable changes to DuelBook are listed here. The format follows [Keep a Chan
 
 DuelBook is in an alpha test season. Ratings shown now reset at the full release.
 
+## [0.7.1] - 2026-12-29
+
+### Added
+
+- Notifications tab for addon notices. Chat stays for slash-command answers. Unread notices show a badge on the tab, minimap button, and cog.
+- Round minimap button in `Minimap.lua`. Left-click toggles the window, right-click opens Options, and `/duelbook minimap` shows or hides it.
+- Version check on share hello and duel messages. A newer peer version notifies once per session and offers the project link.
+- `/duelbook notifications` to open the Notifications tab.
+
+### Changed
+
+- Flattened the main window: chamfered outer corners, fewer nested borders, flat rows, and underlined tabs.
+- Closed the open rated queue. The Rated tab shows the rated ladder and a moderator-run championship card. Sign-up, withdraw, challenge, and matchmaking stay off.
+- Schema version 7. Saved data from earlier versions is kept. Test season stays on.
+
 ## [0.7.0] - 2026-12-29
 
 ### Added

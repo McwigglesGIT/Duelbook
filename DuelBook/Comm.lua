@@ -159,6 +159,72 @@ end
 
 -- Encode / decode ----------------------------------------------------------
 
+-- Compare dotted versions such as 0.7.1. Returns -1, 0, or 1.
+-- A missing or malformed version returns nil.
+function ns.ParseSemVer(text)
+  if type(text) ~= "string" then
+    return nil
+  end
+  local major, minor, patch = string.match(text, "^(%d+)%.(%d+)%.(%d+)$")
+  if not major then
+    return nil
+  end
+  return tonumber(major), tonumber(minor), tonumber(patch)
+end
+
+function ns.CompareVersions(left, right)
+  local a1, b1, c1 = ns.ParseSemVer(left)
+  local a2, b2, c2 = ns.ParseSemVer(right)
+  if not a1 or not a2 then
+    return nil
+  end
+  if a1 ~= a2 then
+    return a1 < a2 and -1 or 1
+  end
+  if b1 ~= b2 then
+    return b1 < b2 and -1 or 1
+  end
+  if c1 ~= c2 then
+    return c1 < c2 and -1 or 1
+  end
+  return 0
+end
+
+function ns.VersionIsAbsurd(text)
+  local major = ns.ParseSemVer(text)
+  if not major then
+    return true
+  end
+  local current = ns.ParseSemVer(ns.VERSION or ns.ADDON_VERSION or "0.0.0") or 0
+  return major > (current + 1)
+end
+
+function ns.NotePeerVersion(peerVersion, sender)
+  if type(peerVersion) ~= "string" or peerVersion == "" then
+    return false
+  end
+  if ns.VersionIsAbsurd(peerVersion) then
+    ns.LogEvent("version", "ignored absurd version " .. tostring(peerVersion) .. " from " .. tostring(sender or "?"))
+    return false
+  end
+  local cmp = ns.CompareVersions(peerVersion, ns.VERSION or ns.ADDON_VERSION)
+  if cmp ~= 1 then
+    return false
+  end
+  ns.newerVersion = peerVersion
+  ns.LogEvent("version", "newer DuelBook " .. peerVersion .. " reported by " .. tostring(sender or "?"))
+  if not ns.newerVersionTold then
+    ns.newerVersionTold = true
+    if ns.Notify then
+      ns.Notify("A newer DuelBook (" .. peerVersion .. ") is available.", "system")
+    end
+  end
+  if ns.RefreshUI then
+    ns.RefreshUI()
+  end
+  return true
+end
+
 function ns.EncodeAnnounce(name, level, classFile)
   return table.concat({
     "DB5",
@@ -167,6 +233,7 @@ function ns.EncodeAnnounce(name, level, classFile)
     tostring(name or ""),
     tostring(level or 0),
     tostring(classFile or ""),
+    tostring(ns.VERSION or ns.ADDON_VERSION or ""),
   }, "|")
 end
 
@@ -183,6 +250,7 @@ function ns.EncodeDuel(duel, reporter)
     tostring(reporter or ""),
     tostring(duel.winnerLevel or 60),
     tostring(duel.loserLevel or 60),
+    tostring(ns.VERSION or ns.ADDON_VERSION or ""),
   }, "|")
 end
 
@@ -225,6 +293,7 @@ function ns.DecodeShareMessage(text)
       name = parts[4],
       level = tonumber(parts[5]),
       classFile = parts[6],
+      addonVersion = parts[7],
     }
   end
   if kind == "D" then
@@ -239,6 +308,7 @@ function ns.DecodeShareMessage(text)
       reporter = parts[9],
       winnerLevel = tonumber(parts[10]),
       loserLevel = tonumber(parts[11]),
+      addonVersion = parts[12],
     }
   end
   if kind == "S" then
@@ -482,8 +552,22 @@ local function SendRaw(payload)
   return false
 end
 
+local function RatedQueueKind(payload)
+  if type(payload) ~= "string" then
+    return nil
+  end
+  local kind = string.match(payload, "^DB5|[^|]+|([^|]+)")
+  if kind == "S" or kind == "W" or kind == "C" or kind == "Y" or kind == "N" or kind == "R" or kind == "M" or kind == "X" then
+    return kind
+  end
+  return nil
+end
+
 function ns.QueueShare(payload)
   if not ns.db or not ns.db.settings or ns.db.settings.shareEnabled == false then
+    return false
+  end
+  if RatedQueueKind(payload) and not (ns.RatedOpenQueue and ns.RatedOpenQueue()) then
     return false
   end
   if ns.GetTransport() == "none" then
@@ -570,6 +654,10 @@ local function AcceptAnnounce(msg, sender)
   if ns.ResolvePendingDuels then
     ns.ResolvePendingDuels()
   end
+  -- Peers without a version field are left alone.
+  if msg.addonVersion and msg.addonVersion ~= "" then
+    ns.NotePeerVersion(msg.addonVersion, sender or name)
+  end
   ns.Debug("Shared level: " .. name .. " = " .. tostring(msg.level) .. " from " .. tostring(sender))
   return true
 end
@@ -583,6 +671,9 @@ local function AcceptDuel(msg, sender)
   end
   if not LevelOk(msg.winnerLevel) or not LevelOk(msg.loserLevel) then
     return false
+  end
+  if msg.addonVersion and msg.addonVersion ~= "" then
+    ns.NotePeerVersion(msg.addonVersion, sender)
   end
   if msg.winnerLevel ~= ns.REQUIRED_LEVEL or msg.loserLevel ~= ns.REQUIRED_LEVEL then
     return false
@@ -641,7 +732,7 @@ local function AcceptDuel(msg, sender)
   if ns.ApplyRatedDuel then
     ns.ApplyRatedDuel(record)
   end
-  ns.Print("Reported duel: " .. winner .. " beat " .. loser .. " (" .. tostring(record.confirm) .. ").")
+  ns.Notify("Reported duel: " .. winner .. " beat " .. loser .. " (" .. tostring(record.confirm) .. ").", "duel")
   return true
 end
 
@@ -667,6 +758,9 @@ function ns.HandleSharePayload(text, sender)
   end
   if msg.kind == "D" then
     return AcceptDuel(msg, sender)
+  end
+  if (msg.kind == "S" or msg.kind == "W" or msg.kind == "C" or msg.kind == "Y" or msg.kind == "N" or msg.kind == "R" or msg.kind == "M" or msg.kind == "X") and not (ns.RatedOpenQueue and ns.RatedOpenQueue()) then
+    return false
   end
   if msg.kind == "S" and ns.HandleRatedSignup then
     return ns.SafeHandler("rated signup recv", ns.HandleRatedSignup, msg, sender)
@@ -742,7 +836,7 @@ end
 function ns.OnShareLogin()
   ns.DetectTransport()
   if ns.GetTransport() == "none" then
-    ns.Print("Sharing is off: this client has neither SendAddonMessage nor a custom channel.")
+    ns.Notify("Sharing is off: this client has neither SendAddonMessage nor a custom channel.", "warn")
     return
   end
   if ns.db.settings.shareEnabled == false then

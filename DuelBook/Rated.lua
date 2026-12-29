@@ -175,15 +175,15 @@ function ns.SetRatedResetTime(text)
   hour = tonumber(hour)
   minute = tonumber(minute)
   if not hour or not minute or hour < 0 or hour > 23 or minute < 0 or minute > 59 then
-    ns.Print("Usage: /duelbook resettime HH:MM")
-    ns.Print("Example: /duelbook resettime 18:00")
+    ns.Tell("Usage: /duelbook resettime HH:MM", "info")
+    ns.Tell("Example: /duelbook resettime 18:00", "info")
     return false
   end
   EnsureDB()
   ns.db.settings.ratedResetHour = hour
   ns.db.settings.ratedResetMinute = minute
   ns.LogEvent("rated", "reset time set to " .. string.format("%02d:%02d", hour, minute))
-  ns.Print("Rated reset time set to " .. string.format("%02d:%02d", hour, minute) .. " server time.")
+  ns.Tell("Rated reset time set to " .. string.format("%02d:%02d", hour, minute) .. " server time.", "info")
   ns.PruneRatedSignups()
   if ns.RefreshUI then
     ns.RefreshUI()
@@ -393,18 +393,18 @@ function ns.RatedSignup()
   EnsureDB()
   local name = PlayerName()
   if not name then
-    ns.Print("Cannot sign up: your name could not be read.")
+    ns.Tell("Cannot sign up: your name could not be read.", "info")
     ns.LogEvent("rated", "signup refused: name unreadable")
     return false
   end
   local level = OwnLevel()
   if not level then
-    ns.Print("Cannot sign up: your level could not be read.")
+    ns.Tell("Cannot sign up: your level could not be read.", "info")
     ns.LogEvent("rated", "signup refused: level unreadable")
     return false
   end
   if level ~= ns.REQUIRED_LEVEL then
-    ns.Print("Cannot sign up: rated duels are level 60 only. You are level " .. tostring(level) .. ".")
+    ns.Tell("Cannot sign up: rated duels are level 60 only. You are level " .. tostring(level) .. ".", "info")
     ns.LogEvent("rated", "signup refused: level " .. tostring(level))
     return false
   end
@@ -425,9 +425,9 @@ function ns.RatedSignup()
     ns.QueueShare(ns.EncodeRatedSignup(name, level, rating, now, ns.SHARE_VERSION or 1))
   end
   ns.LogEvent("rated", "signed up " .. name .. " rating " .. tostring(rating))
-  ns.Print("Signed up for today's rated duels. Rated rating: " .. tostring(rating) .. ".")
+  ns.Tell("Signed up for today's rated duels. Rated rating: " .. tostring(rating) .. ".", "info")
   if ns.db.settings and ns.db.settings.shareEnabled == false then
-    ns.Print("Sharing is off, so other DuelBook users will not see this sign-up.")
+    ns.Tell("Sharing is off, so other DuelBook users will not see this sign-up.", "info")
   end
   if ns.RefreshUI then
     ns.RefreshUI()
@@ -439,11 +439,11 @@ function ns.RatedWithdraw()
   EnsureDB()
   local name = PlayerName()
   if not name then
-    ns.Print("Cannot withdraw: your name could not be read.")
+    ns.Tell("Cannot withdraw: your name could not be read.", "info")
     return false
   end
   if not ns.IsOnRatedList(name) then
-    ns.Print("You are not on today's rated list.")
+    ns.Tell("You are not on today's rated list.", "info")
     return false
   end
   ns.db.ratedSignups[name] = nil
@@ -453,7 +453,7 @@ function ns.RatedWithdraw()
   end
   ns.CancelRatedChallengesFor(name, "withdraw")
   ns.LogEvent("rated", "withdrew " .. name)
-  ns.Print("You left today's rated list.")
+  ns.Tell("You left today's rated list.", "info")
   if ns.RefreshUI then
     ns.RefreshUI()
   end
@@ -509,7 +509,7 @@ function ns.HandleRatedSignup(msg, sender)
     ns.Debug("Refreshed rated sign-up for " .. name)
   else
     ns.LogEvent("rated", "sign-up received: " .. name .. " rating " .. tostring(rating))
-    ns.Print(name .. " signed up for today's rated duels.")
+    ns.Tell(name .. " signed up for today's rated duels.", "info")
   end
   if ns.RefreshUI then
     ns.RefreshUI()
@@ -533,7 +533,7 @@ function ns.HandleRatedWithdraw(msg, sender)
   ns.db.ratedSignups[name] = nil
   ns.CancelRatedChallengesFor(name, "withdraw")
   ns.LogEvent("rated", "withdraw received: " .. name)
-  ns.Print(name .. " left today's rated list.")
+  ns.Tell(name .. " left today's rated list.", "info")
   if ns.RefreshUI then
     ns.RefreshUI()
   end
@@ -604,7 +604,7 @@ end
 function ns.RatedChallengeSelected()
   local target = selectedName
   if not target then
-    ns.Print("Select a name in the rated list first.")
+    -- The Challenge button stays disabled until a name is selected.
     return false
   end
   return ns.RatedChallenge(target)
@@ -615,29 +615,29 @@ function ns.RatedChallenge(target)
   local me = PlayerName()
   target = Norm(target)
   if not me or not target then
-    ns.Print("Cannot challenge: a name is missing.")
+    ns.Tell("Cannot challenge: a name is missing.", "info")
     return false
   end
   if me == target then
-    ns.Print("You cannot challenge yourself.")
+    ns.Tell("You cannot challenge yourself.", "info")
     return false
   end
   local myLevel = OwnLevel()
   if myLevel ~= ns.REQUIRED_LEVEL then
-    ns.Print("Cannot challenge: rated duels are level 60 only.")
+    ns.Tell("Cannot challenge: rated duels are level 60 only.", "info")
     return false
   end
   if not ns.IsOnRatedList(me) then
-    ns.Print("Sign up for today's rated duels before challenging.")
+    ns.Tell("Sign up for today's rated duels before challenging.", "info")
     return false
   end
   local row = ns.GetRatedSignup(target)
   if not row then
-    ns.Print(target .. " is not on today's rated list.")
+    ns.Tell(target .. " is not on today's rated list.", "info")
     return false
   end
   if row.level ~= ns.REQUIRED_LEVEL then
-    ns.Print(target .. " is not level 60.")
+    ns.Tell(target .. " is not level 60.", "info")
     return false
   end
 
@@ -656,7 +656,7 @@ function ns.RatedChallenge(target)
     ns.QueueShare(ns.EncodeRatedChallenge("C", me, target, now, ns.SHARE_VERSION or 1))
   end
   ns.LogEvent("rated", "challenge sent to " .. target)
-  ns.Print("Challenge sent to " .. target .. ". It expires in 2 minutes.")
+  ns.Tell("Challenge sent to " .. target .. ". It expires in 2 minutes.", "info")
   if ns.RefreshUI then
     ns.RefreshUI()
   end
@@ -684,8 +684,8 @@ local function AnnounceReady(challenge)
   challenge.status = "accepted"
   challenge.acceptedAt = ns.Now()
   ns.LogEvent("rated", "challenge accepted with " .. opponent .. " rating " .. tostring(rating))
-  ns.Print("Rated challenge accepted. Opponent: " .. opponent .. " (rated " .. tostring(rating) .. ").")
-  ns.Print("Duel " .. opponent .. " in the game now.")
+  ns.Tell("Rated challenge accepted. Opponent: " .. opponent .. " (rated " .. tostring(rating) .. ").", "info")
+  ns.Tell("Duel " .. opponent .. " in the game now.", "info")
   if ns.ShowRatedReady then
     ns.ShowRatedReady(opponent, rating)
   end
@@ -743,7 +743,7 @@ function ns.HandleRatedChallenge(msg, sender)
   }
   ns.db.ratedChallenges[#ns.db.ratedChallenges + 1] = challenge
   ns.LogEvent("rated", "challenge received from " .. fromName)
-  ns.Print(fromName .. " challenged you to a rated duel.")
+  ns.Tell(fromName .. " challenged you to a rated duel.", "info")
   if ns.ShowChallengePopup then
     ns.ShowChallengePopup(fromName, fromRow.ratedRating or ns.GetRatedRating(fromName), challenge.id)
   end
@@ -763,7 +763,7 @@ function ns.AcceptRatedChallenge()
     end
   end
   if not pending then
-    ns.Print("There is no rated challenge to accept.")
+    ns.Tell("There is no rated challenge to accept.", "info")
     if ns.HideChallengePopup then
       ns.HideChallengePopup()
     end
@@ -809,7 +809,7 @@ function ns.DeclineRatedChallenge()
     ns.QueueShare(ns.EncodeRatedChallenge("N", pending.fromName, pending.toName, pending.stamp, ns.SHARE_VERSION or 1))
   end
   ns.LogEvent("rated", "declined challenge from " .. pending.fromName)
-  ns.Print("Rated challenge declined.")
+  ns.Tell("Rated challenge declined.", "info")
   return true
 end
 
@@ -838,7 +838,7 @@ function ns.HandleRatedChallengeReply(msg, sender)
     challenge.status = "declined"
     challenge.endedAt = ns.Now()
     ns.LogEvent("rated", "challenge declined by " .. tostring(senderName))
-    ns.Print("Rated challenge declined.")
+    ns.Tell("Rated challenge declined.", "info")
     if ns.HideChallengePopup then
       ns.HideChallengePopup()
     end
@@ -876,7 +876,7 @@ function ns.ExpireRatedChallenges(now)
     if ns.HideChallengePopup then
       ns.HideChallengePopup()
     end
-    ns.Print("A rated challenge expired.")
+    ns.Tell("A rated challenge expired.", "info")
   end
   return expired
 end
@@ -1030,7 +1030,7 @@ function ns.ResolveRatedDuel(duel)
   if agree == false then
     duel.status = "disputed"
     ns.LogEvent("rated", "disputed result: " .. tostring(duel.winner) .. " vs " .. tostring(duel.loser))
-    ns.Print("Rated duel disputed: " .. tostring(duel.winner) .. " vs " .. tostring(duel.loser) .. ". Ratings were not changed.")
+    ns.Tell("Rated duel disputed: " .. tostring(duel.winner) .. " vs " .. tostring(duel.loser) .. ". Ratings were not changed.", "info")
     return duel
   end
   if agree ~= true then
@@ -1067,7 +1067,7 @@ function ns.ResolveRatedDuel(duel)
   if count >= ns.RATED_PAIR_CAP then
     duel.status = "capped"
     ns.LogEvent("rated", "pair cap reached for " .. key)
-    ns.Print("Rated credit skipped: " .. duel.winner .. " and " .. duel.loser .. " already have 3 rated results today.")
+    ns.Tell("Rated credit skipped: " .. duel.winner .. " and " .. duel.loser .. " already have 3 rated results today.", "info")
     return duel
   end
 
@@ -1075,12 +1075,12 @@ function ns.ResolveRatedDuel(duel)
   ns.db.ratedPairCounts[key] = count + 1
   ns.RebuildRatedRatings(true)
   ns.LogEvent("rated", "confirmed rated duel: " .. duel.winner .. " beat " .. duel.loser)
-  ns.Print("Rated result confirmed: " .. duel.winner .. " beat " .. duel.loser .. ".")
+  ns.Tell("Rated result confirmed: " .. duel.winner .. " beat " .. duel.loser .. ".", "info")
   local ratings = ns.GetActiveRatedTable()
   local winnerRow = ratings[duel.winner]
   local loserRow = ratings[duel.loser]
   if winnerRow and loserRow then
-    ns.Print("Rated ratings: " .. duel.winner .. " " .. tostring(winnerRow.ratedElo) .. "  |  " .. duel.loser .. " " .. tostring(loserRow.ratedElo))
+    ns.Tell("Rated ratings: " .. duel.winner .. " " .. tostring(winnerRow.ratedElo) .. "  |  " .. duel.loser .. " " .. tostring(loserRow.ratedElo), "info")
   end
   if ns.RefreshUI then
     ns.RefreshUI()
@@ -1153,6 +1153,9 @@ local function AddRatedReport(winner, loser, outcome, stamp, reporter, winnerLev
 end
 
 function ns.OnLocalRatedDuel(record)
+  if not (ns.RatedOpenQueue and ns.RatedOpenQueue()) then
+    return false
+  end
   if type(record) ~= "table" or record.isTest then
     return false
   end
@@ -1266,6 +1269,9 @@ function ns.TickRated()
   if not ns.db then
     return
   end
+  if not (ns.RatedOpenQueue and ns.RatedOpenQueue()) then
+    return
+  end
   local now = ns.Now()
   ns.PruneRatedSignups(now)
   ns.ExpireRatedChallenges(now)
@@ -1308,6 +1314,9 @@ function ns.TickRated()
 end
 
 function ns.OnRatedLogin()
+  if not (ns.RatedOpenQueue and ns.RatedOpenQueue()) then
+    return
+  end
   EnsureDB()
   ns.PruneRatedSignups()
   ns.ExpireRatedChallenges()

@@ -2,29 +2,30 @@
 
 Level-60 duel tracker and rated ladder for World of Warcraft: Forever.
 
-![DuelBook 0.7.0 window mock: Public Ladder with pauldrons and the Options window](docs/images/ui-0.7.0-mock.png)
+![DuelBook 0.7.1 window mock: Public Ladder with shoulder armour](docs/images/ui-0.7.1-mock.png)
 
 ![Interface 16001](https://img.shields.io/badge/Interface-16001-blue)
 ![Lua 5.1](https://img.shields.io/badge/Lua-5.1-blue)
 
-DuelBook records nearby level-60 duels, keeps a public Elo ladder, and runs a daily rated sign-up with matchmaking. Data stays on the player's computer and is shared peer-to-peer with other DuelBook users.
+DuelBook records nearby level-60 duels and keeps a public Elo ladder. Rated play is moving to moderator-run championships. Data stays on the player's computer and is shared peer-to-peer with other DuelBook users.
 
-Current version: **0.7.0**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
+Current version: **0.7.1**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ## Features
 
 - Captures duel results from the client's own global strings, so the matcher follows the client's language.
 - Counts a duel only when both players are confirmed level 60.
 - Public Elo ladder (start 1000, K-factor 32).
-- Rated daily sign-up with a separate rated Elo ladder.
-- Deterministic matchmaking: every client pairs the same frozen sign-up list.
-- Rated results need both duelists to report the same winner. The same pair can earn rated credit at most 3 times per day.
+- Rated tab with the rated ladder. Open sign-up is off. Rated play is moving to moderator-run championships, coming soon.
 - Peer-to-peer sharing over addon messages, with a hidden custom channel as fallback.
-- Live main window with Ladder, Rated, and Recent tabs.
+- Version check: a newer DuelBook on another client notifies once per session.
+- Live main window with Ladder, Rated, Recent, and Notifications tabs.
+- Notifications tab for addon notices, with an unread badge. Chat stays for slash-command answers.
 - Options window for scale, lock, opacity, alerts, sharing, bugs, and about.
 - In-game bug capture, a red dot on the options cog, and a copy-to-issue export.
 - Faction theming and original armour decorations on the main window.
-- Minimap button and a key binding to toggle the window.
+- Round minimap button: left-click toggles the window, right-click opens Options.
+- Key binding to toggle the window.
 - Test season: ratings shown now reset at the full release.
 
 ## Installation
@@ -34,6 +35,7 @@ Current version: **0.7.0**. See [CHANGELOG.md](CHANGELOG.md) for the full histor
 
 ```
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/DuelBook.toc
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/Minimap.lua
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Pauldron-Left.tga
 World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Pauldron-Right.tga
 ```
@@ -54,16 +56,18 @@ From this repository, the drop-in folder is `DuelBook/` at the top level. The `M
 | `/duelbook show` | Open or close the main window |
 | `/duelbook options` or `/duelbook config` | Open the Options window |
 | `/duelbook rated` | Open the Rated tab |
-| `/duelbook signup` | Sign up for today's rated duels |
-| `/duelbook withdraw` | Leave today's rated list |
-| `/duelbook match` | Show the current rated match |
+| `/duelbook notifications` | Open the Notifications tab |
+| `/duelbook minimap` | Show or hide the minimap button |
+| `/duelbook signup` | Rated sign-up is handled by moderators (coming soon) |
+| `/duelbook withdraw` | Rated sign-up is handled by moderators (coming soon) |
+| `/duelbook match` | Rated sign-up is handled by moderators (coming soon) |
 | `/duelbook ratings` | Print the public ladder in chat |
 | `/duelbook list` | Show recent saved duels |
 | `/duelbook skips` | Show recently ignored duels |
 | `/duelbook pending` | Show duels waiting for a level |
 | `/duelbook scale <0.7 to 1.3>` | Resize the window |
 | `/duelbook share on` or `off` | Turn sharing on or off |
-| `/duelbook resettime HH:MM` | Set the daily rated reset (default 18:00) |
+| `/duelbook resettime HH:MM` | Rated sign-up is handled by moderators (coming soon) |
 | `/duelbook bug [text]` | Open the bug report dialog, or save text and open the copy box |
 | `/duelbook bugs` | List captured issues |
 | `/duelbook bugs clear confirm` | Clear captured issues and player reports |
@@ -98,25 +102,26 @@ Load order is set in `DuelBook/DuelBook.toc`. `Bindings.xml` is loaded by the cl
 | `Rating.lua` | Public Elo math, rebuild, and the public ladder |
 | `Capture.lua` | Parses duel result lines and applies the level-60 gate |
 | `Comm.lua` | Peer-to-peer sharing of levels, duels, sign-ups, and match messages |
-| `Rated.lua` | Daily sign-up, challenges, both-sides confirmation, and rated Elo |
-| `Match.lua` | Deterministic rated pairing, match timeouts, and match-found alerts |
-| `UI.lua` | Main window, armour decorations, minimap button, and live refresh |
+| `Rated.lua` | Rated ladder and championship card. Open queue code stays in place, currently off |
+| `Match.lua` | Rated pairing helpers. Open-queue matchmaking is currently off |
+| `UI.lua` | Main window, Notifications tab, armour decorations, and live refresh |
+| `Minimap.lua` | Round minimap button, drag, tooltip, and unread badge |
 | `Options.lua` | Options window, report dialog, and copy box |
 | `CommTest.lua` | `/duelbook commtest` transport check |
 | `Bindings.xml` | Key binding that toggles the window |
-| `Media/*.tga` | Original pauldron art for the main window |
+| `Media/*.tga` | Pauldron art and chamfered corner pieces |
 
 Data flow:
 
 1. **Capture** reads a nearby duel result from system chat.
 2. **Levels** confirms both players are 60, waiting up to 5 minutes if a level is still unknown.
 3. **Rating** updates public Elo for a counted public duel.
-4. **Rated / Match** handle sign-up, pairing, and rated Elo when both duelists confirm.
-5. **Comm** shares reports with other DuelBook users.
+4. **Rated / Match** keep the rated ladder. Open sign-up and matchmaking are off until moderator-run championships.
+5. **Comm** shares reports with other DuelBook users and checks peer versions.
 6. **Bugs** records DuelBook errors and player reports.
-7. **UI / Options** redraw the ladder, rated list, recent duels, and settings.
+7. **UI / Minimap / Options** redraw the ladder, notifications, minimap button, and settings.
 
-Saved data lives in `DuelBookDB`. `schemaVersion` is currently **6**. On load, missing keys are filled in and older ratings are copied forward. Existing rows are kept. Captured issues live in `DuelBookDB.bugs`.
+Saved data lives in `DuelBookDB`. `schemaVersion` is currently **7**. On load, missing keys are filled in and older ratings are copied forward. Existing rows are kept. Captured issues live in `DuelBookDB.bugs`. Notices live in `DuelBookDB.notifications`.
 
 While `TEST_SEASON` is true in `Core.lua`, real captured public duels update `publicElo.alpha` only, and confirmed rated duels update `ratedElo.alpha` only. Fake testduel rows change no ratings.
 
@@ -125,7 +130,7 @@ While `TEST_SEASON` is true in `Core.lua`, real captured public duels update `pu
 - No trade or gold handling. No wagering. Ratings are never tied to gold.
 - No donation prompts in game.
 - Written for Lua 5.1. Newer or optional game APIs are guarded.
-- Checked with luacheck and the offline Lua 5.1 tests in `tools/`. From the repo root: `luacheck DuelBook tools` and `lua5.1 tools/test_step8.lua`.
+- Checked with luacheck and the offline Lua 5.1 tests in `tools/`. From the repo root: `luacheck DuelBook tools` and `lua5.1 tools/test_step9.lua`.
 
 ## Reporting bugs
 
@@ -151,9 +156,11 @@ Feature ideas can go in a [feature request](https://github.com/McwigglesGIT/Duel
 
 ## Roadmap
 
+- **0.8.0:** Rated Weekly, moderator-run championships that feed the rated ladder.
+- **0.9.0:** player-created Challenges, separate from public and rated ratings.
 - Full release: turn the test season off. Test-season ratings reset; the release ladder starts empty.
 
-Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/). The 0.6.1 window mock is kept at [`docs/images/ui-0.6.1-mock.png`](docs/images/ui-0.6.1-mock.png).
+Developer notes for each build step are in [`docs/dev-notes/`](docs/dev-notes/). The window without shoulders is in [`docs/images/ui-0.7.1-mock-noshoulders.png`](docs/images/ui-0.7.1-mock-noshoulders.png). Earlier mocks stay in [`docs/images/`](docs/images/).
 
 ## Status
 

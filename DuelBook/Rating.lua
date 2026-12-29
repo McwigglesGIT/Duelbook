@@ -205,7 +205,7 @@ function ns.ApplyRatedDuel(record)
   if ns.TEST_SEASON then
     label = "Test ratings"
   end
-  ns.Print(label .. ": " .. record.winner .. " " .. newWinner .. "  |  " .. record.loser .. " " .. newLoser)
+  ns.Notify(label .. ": " .. record.winner .. " " .. newWinner .. "  |  " .. record.loser .. " " .. newLoser, "duel")
 
   if ns.RefreshUI then
     ns.RefreshUI()

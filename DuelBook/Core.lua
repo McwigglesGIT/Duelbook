@@ -8,6 +8,7 @@
 -- Step 7: automatic matchmaking, match acks, and the 0.6.0 window polish.
 -- Step 7b: 0.6.1 visual redesign of the main window.
 -- Step 8: options window, bug capture, and 0.7.0.
+-- Step 9: 0.7.1 layout cleanup, notifications, and the closed rated queue.
 --
 -- This file does not move gold or open a trade window.
 
@@ -17,9 +18,10 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.7.0"
-ns.VERSION = "0.7.0"
-ns.SCHEMA_VERSION = 6
+ns.ADDON_VERSION = "0.7.1"
+ns.VERSION = "0.7.1"
+ns.SCHEMA_VERSION = 7
+ns.NOTIFICATION_MAX = 100
 ns.EVENT_LOG_MAX = 200
 ns.REQUIRED_LEVEL = 60
 
@@ -29,6 +31,18 @@ ns.REQUIRED_LEVEL = 60
 -- table only. The real ratings table stays empty and ready.
 ns.TEST_SEASON = true
 ns.TEST_SEASON_TAG = "alpha"
+
+-- Open rated sign-up, challenges, and automatic matchmaking stay off.
+-- Rated Championship tools come in a later step. The rated ladder still shows.
+ns.RATED_OPEN_QUEUE = false
+
+function ns.RatedOpenQueue()
+  return ns.RATED_OPEN_QUEUE == true
+end
+
+function ns.RatedQueueClosedMessage()
+  return "Rated sign-up is handled by moderators in championship events (coming soon)."
+end
 
 -- Printed in front of every chat line so you can see the addon is talking.
 local PREFIX = "|cff66ccffDuelBook:|r "
@@ -45,8 +59,10 @@ local DEFAULTS = {
     debug = false,
     -- Saved window position. Filled in when the player drags the window.
     window = {},
-    -- Minimap button angle in degrees.
-    minimapAngle = 45,
+    -- Minimap button. hide false means the button is shown.
+    minimap = { hide = false, angle = 225 },
+    -- Older keys kept so a previous save still migrates cleanly.
+    minimapAngle = 225,
     -- Window scale from /duelbook scale. 1 is the normal size.
     windowScale = 1,
     -- Sharing is on unless the player types /duelbook share off.
@@ -66,7 +82,12 @@ local DEFAULTS = {
     -- PvP armour on the main window. auto follows UnitFactionGroup.
     showArmour = true,
     factionTheme = "auto",
+    -- When false, addon notices stay on the Notifications tab.
+    notifyInChat = false,
   },
+  -- Newest notification is last. The tab shows them newest first.
+  notifications = {},
+  notificationsUnread = 0,
   -- Captured errors and player bug reports. See Bugs.lua.
   bugs = {
     schema = 1,
@@ -172,7 +193,105 @@ function ns.SafeCall(fn, ...)
   return a, b, c, d
 end
 
+local function StripCodes(text)
+  text = tostring(text or "")
+  text = string.gsub(text, "|c%x%x%x%x%x%x%x%x", "")
+  text = string.gsub(text, "|r", "")
+  return text
+end
+
+local function ViewingNotifications()
+  if not ns.mainFrame or not ns.mainFrame.IsShown or not ns.mainFrame:IsShown() then
+    return false
+  end
+  return ns.GetCurrentTab and ns.GetCurrentTab() == "notifications"
+end
+
+-- Store one addon notice. Chat stays quiet unless the options toggle is on.
+-- kind is info, warn, duel, or system.
+function ns.Notify(text, kind)
+  text = StripCodes(text)
+  if text == "" then
+    return
+  end
+  if kind ~= "info" and kind ~= "warn" and kind ~= "duel" and kind ~= "system" then
+    kind = "info"
+  end
+  if not ns.db then
+    ns.InitDB()
+  end
+  if type(ns.db.notifications) ~= "table" then
+    ns.db.notifications = {}
+  end
+  ns.db.notifications[#ns.db.notifications + 1] = {
+    time = ns.Now(),
+    kind = kind,
+    text = text,
+  }
+  while #ns.db.notifications > (ns.NOTIFICATION_MAX or 100) do
+    table.remove(ns.db.notifications, 1)
+  end
+  if ViewingNotifications() then
+    ns.db.notificationsUnread = 0
+  else
+    local unread = (ns.db.notificationsUnread or 0) + 1
+    if unread > #ns.db.notifications then
+      unread = #ns.db.notifications
+    end
+    ns.db.notificationsUnread = unread
+  end
+  if ns.db.settings and ns.db.settings.notifyInChat then
+    ns.Print(text, "normal")
+  end
+  if ns.RefreshNotifyBadge then
+    ns.RefreshNotifyBadge()
+  end
+  if ns.RefreshUI and ns.mainFrame and ns.mainFrame.IsShown and ns.mainFrame:IsShown() then
+    ns.RefreshUI()
+  end
+end
+
+-- Slash commands answer in chat. The same action from a button uses Notify.
+function ns.Tell(text, kind)
+  if ns.inSlash then
+    ns.Print(text)
+  else
+    ns.Notify(text, kind or "info")
+  end
+end
+
+function ns.UnreadNotifications()
+  if not ns.db then
+    return 0
+  end
+  return ns.db.notificationsUnread or 0
+end
+
+function ns.MarkNotificationsRead()
+  if ns.db then
+    ns.db.notificationsUnread = 0
+  end
+  if ns.RefreshNotifyBadge then
+    ns.RefreshNotifyBadge()
+  end
+end
+
+function ns.ClearNotifications()
+  if not ns.db then
+    ns.InitDB()
+  end
+  ns.db.notifications = {}
+  ns.db.notificationsUnread = 0
+  if ns.RefreshNotifyBadge then
+    ns.RefreshNotifyBadge()
+  end
+  if ns.RefreshUI then
+    ns.RefreshUI()
+  end
+end
+
 -- Print one line to the default chat window.
+-- Used for slash-command answers. Notices use ns.Notify.
 -- level is "always", "normal", or "verbose".
 -- quiet hides normal lines. verbose also shows extra lines.
 function ns.Print(text, level)
@@ -414,6 +533,18 @@ function ns.MigrateDB()
   if ns.db.settings.minimapShown == nil then
     ns.db.settings.minimapShown = true
   end
+  if type(ns.db.settings.minimap) ~= "table" then
+    ns.db.settings.minimap = {
+      hide = ns.db.settings.minimapShown == false,
+      angle = ns.db.settings.minimapAngle or 225,
+    }
+  end
+  if ns.db.settings.minimap.angle == nil then
+    ns.db.settings.minimap.angle = ns.db.settings.minimapAngle or 225
+  end
+  if ns.db.settings.minimap.hide == nil then
+    ns.db.settings.minimap.hide = ns.db.settings.minimapShown == false
+  end
   if ns.db.settings.soundOnMatch == nil then
     ns.db.settings.soundOnMatch = true
   end
@@ -428,6 +559,18 @@ function ns.MigrateDB()
   end
   if ns.db.settings.factionTheme ~= "auto" and ns.db.settings.factionTheme ~= "horde" and ns.db.settings.factionTheme ~= "alliance" and ns.db.settings.factionTheme ~= "neutral" then
     ns.db.settings.factionTheme = "auto"
+  end
+  if ns.db.settings.notifyInChat == nil then
+    ns.db.settings.notifyInChat = false
+  end
+  if type(ns.db.notifications) ~= "table" then
+    ns.db.notifications = {}
+  end
+  if type(ns.db.notificationsUnread) ~= "number" then
+    ns.db.notificationsUnread = 0
+  end
+  while #ns.db.notifications > (ns.NOTIFICATION_MAX or 100) do
+    table.remove(ns.db.notifications, 1)
   end
   if type(ns.db.bugs) ~= "table" then
     ns.db.bugs = { schema = 1, nextId = 1, list = {}, reports = {} }
@@ -486,18 +629,12 @@ function ns.ReportPersistence()
   local counter = persist.counter or 0
   local duelCount = #(ns.db.duels or {})
 
-  ns.Print("Loaded. Saved duels on this client: " .. tostring(duelCount) .. ".")
+  ns.Notify("DuelBook loaded. Saved duels on this client: " .. tostring(duelCount) .. ".", "system")
 
   if counter > 0 then
-    ns.Print("Persistence check: previous marker FOUND.")
-    ns.Print("  counter = " .. tostring(counter))
-    ns.Print("  written at " .. ns.FormatTime(persist.writtenAt) .. " (" .. tostring(persist.timeSource or "?") .. ")")
-    ns.Print("  duels saved when the marker was written: " .. tostring(persist.duelCountAtWrite or 0))
-    ns.Print("Saved data survived this login or /reload.")
+    ns.Notify("Persistence check: previous marker found. Saved data survived this login or /reload.", "system")
   else
-    ns.Print("Persistence check: no marker found.")
-    ns.Print("If you have not run /duelbook persisttest yet, this is normal.")
-    ns.Print("If you DID run it and then /reload or relogged, saved data did NOT load.")
+    ns.Notify("Persistence check: no marker found. That is normal until /duelbook persisttest has been run.", "system")
   end
 end
 
@@ -524,18 +661,20 @@ local function PrintHelp()
   ns.Print("  /duelbook scale <0.7 to 1.3>  resize the window")
   ns.Print("  /duelbook share on|off turn sharing on or off")
   ns.Print("  /duelbook rated        open the Rated tab")
-  ns.Print("  /duelbook signup       sign up for today's rated duels")
-  ns.Print("  /duelbook withdraw     leave today's rated list")
-  ns.Print("  /duelbook resettime HH:MM  set the daily rated reset")
+  ns.Print("  /duelbook signup       rated sign-up is handled by moderators")
+  ns.Print("  /duelbook withdraw     rated sign-up is handled by moderators")
+  ns.Print("  /duelbook resettime    rated sign-up is handled by moderators")
   ns.Print("  /duelbook log [n]      show the event log")
   ns.Print("  /duelbook log clear    empty the event log")
-  ns.Print("  /duelbook match        show the current rated match")
+  ns.Print("  /duelbook match        rated sign-up is handled by moderators")
   ns.Print("  /duelbook options      open the options window")
   ns.Print("  /duelbook config       same as options")
   ns.Print("  /duelbook bug [text]   report a bug")
   ns.Print("  /duelbook bugs         list captured issues")
   ns.Print("  /duelbook bugs clear confirm   clear captured issues")
   ns.Print("  /duelbook debug throw  raise a test error while debug is on")
+  ns.Print("  /duelbook notifications  open the Notifications tab")
+  ns.Print("  /duelbook minimap      show or hide the minimap button")
 end
 
 -- Handle /duelbook and its subcommands.
@@ -700,6 +839,24 @@ local function OnSlash(msg)
     return
   end
 
+  if command == "minimap" then
+    if ns.ToggleMinimap then
+      ns.ToggleMinimap()
+    else
+      ns.Print("The minimap button is not loaded.")
+    end
+    return
+  end
+
+  if command == "notifications" or command == "notify" then
+    if ns.ShowNotificationsTab then
+      ns.ShowNotificationsTab()
+    else
+      ns.Print("The window code is not loaded.")
+    end
+    return
+  end
+
   if command == "rated" then
     if ns.ShowRatedTab then
       ns.ShowRatedTab()
@@ -707,6 +864,13 @@ local function OnSlash(msg)
       ns.Print("The rated code is not loaded.")
     end
     return
+  end
+
+  if command == "signup" or command == "withdraw" or command == "resettime" or command == "match" then
+    if not ns.RatedOpenQueue() then
+      ns.Print(ns.RatedQueueClosedMessage())
+      return
+    end
   end
 
   if command == "signup" then
@@ -792,7 +956,9 @@ SLASH_DUELBOOK1 = "/duelbook"
 SLASH_DUELBOOK2 = "/dbook"
 SlashCmdList = SlashCmdList or {}
 SlashCmdList["DUELBOOK"] = function(msg)
+  ns.inSlash = true
   ns.SafeHandler("slash", OnSlash, msg)
+  ns.inSlash = false
 end
 
 -- One hidden frame listens for game events.

@@ -1,6 +1,6 @@
 
 DuelBookDB = {
-	["schemaVersion"] = 6,
+	["schemaVersion"] = 7,
 	["settings"] = {
 		["transport"] = "addon",
 		["windowScale"] = 1,

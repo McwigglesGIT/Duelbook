@@ -366,7 +366,7 @@ local function ActivateMatch(match, reason)
     if signup and signup.ratedRating then
       rating = signup.ratedRating
     end
-    ns.Print("Opponent found: " .. opponent .. " (rated " .. tostring(rating) .. "). Find them and duel.")
+    ns.Notify("Opponent found: " .. opponent .. " (rated " .. tostring(rating) .. "). Find them and duel.", "info")
     if ns.NotifyMatchFound then
       ns.NotifyMatchFound()
     end
@@ -504,7 +504,7 @@ function ns.FinishMatchNoResult(match, reason)
   ns.LogEvent("match", "no result: " .. tostring(match.a) .. " vs " .. tostring(match.b) .. " (" .. tostring(match.reason) .. ")")
   local me = PlayerName()
   if me and (me == match.a or me == match.b) then
-    ns.Print("Rated match had no result. Both players are back on the list.")
+    ns.Notify("Rated match had no result. Both players are back on the list.", "warn")
   end
   if ns.RefreshUI then
     ns.RefreshUI()
@@ -515,7 +515,7 @@ end
 function ns.CancelMyMatch()
   local match = ns.GetMyMatch()
   if not match then
-    ns.Print("There is no active rated match to cancel.")
+    ns.Tell("There is no active rated match to cancel.", "warn")
     return false
   end
   local now = ns.Now()
@@ -552,14 +552,14 @@ end
 function ns.ResendRatedReport()
   local record = ns.lastLocalRatedRecord
   if not record then
-    ns.Print("No local rated report is ready to send. Duel in game first.")
+    ns.Tell("No local rated report is ready to send. Duel in game first.", "warn")
     return false
   end
   if ns.QueueShare and ns.EncodeRatedReport then
     local me = PlayerName()
     ns.QueueShare(ns.EncodeRatedReport(record, me))
     ns.LogEvent("match", "re-sent local rated report")
-    ns.Print("Local rated report sent again.")
+    ns.Tell("Local rated report sent again.", "info")
     return true
   end
   return false
@@ -616,6 +616,9 @@ function ns.GetRatedStatusStrip()
 end
 
 function ns.TickMatch()
+  if not (ns.RatedOpenQueue and ns.RatedOpenQueue()) then
+    return
+  end
   EnsureDB()
   local now = ns.Now()
   local roundId = ns.CurrentMatchRound(now)
@@ -655,6 +658,9 @@ function ns.TickMatch()
 end
 
 function ns.OnMatchLogin()
+  if not (ns.RatedOpenQueue and ns.RatedOpenQueue()) then
+    return
+  end
   EnsureDB()
   if ns.db.lastMatchRound then
     lastRunRound = ns.db.lastMatchRound

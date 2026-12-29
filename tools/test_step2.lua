@@ -85,7 +85,7 @@ check("tipJarEnabled reserved false", DuelBookDB.settings.tipJarEnabled == false
 check("tipWindows reserved", type(DuelBookDB.tipWindows) == "table")
 check("tipEntries reserved", type(DuelBookDB.tipEntries) == "table")
 check("duels list reserved", type(DuelBookDB.duels) == "table")
-check("schema version set", DuelBookDB.schemaVersion == 6)
+check("schema version set", DuelBookDB.schemaVersion == 7)
 
 -- Existing data must survive a second merge.
 DuelBookDB.duels = { { winner = "Keep Me" } }
@@ -157,12 +157,20 @@ ns.persistReported = false
 printed = {}
 ns.ReportPersistence()
 local found = false
-for i = 1, #printed do
-  if string.find(printed[i], "FOUND", 1, true) then
+local notes = DuelBookDB.notifications or {}
+for i = 1, #notes do
+  if string.find(notes[i].text or "", "marker found", 1, true) then
     found = true
   end
 end
+local chatQuiet = true
+for i = 1, #printed do
+  if string.find(printed[i], "Loaded.", 1, true) or string.find(printed[i], "marker", 1, true) then
+    chatQuiet = false
+  end
+end
 check("persist report finds marker", found)
+check("login persistence stays out of chat", chatQuiet)
 
 -- Missing knockout global must be reported by name.
 check("KNOCKED_OUT is absent in this mock, matching research", DUEL_WINNER_KNOCKED_OUT == nil)

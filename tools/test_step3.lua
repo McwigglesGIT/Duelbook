@@ -119,6 +119,7 @@ loadAddonFile("DuelBook/Levels.lua")
 loadAddonFile("DuelBook/Rating.lua")
 loadAddonFile("DuelBook/Capture.lua")
 loadAddonFile("DuelBook/UI.lua")
+loadAddonFile("DuelBook/Minimap.lua")
 loadAddonFile("DuelBook/CommTest.lua")
 
 DuelBookDB = nil

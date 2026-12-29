@@ -178,6 +178,7 @@ loadAddonFile("DuelBook/Levels.lua")
 loadAddonFile("DuelBook/Rating.lua")
 loadAddonFile("DuelBook/Capture.lua")
 loadAddonFile("DuelBook/UI.lua")
+loadAddonFile("DuelBook/Minimap.lua")
 loadAddonFile("DuelBook/CommTest.lua")
 
 -- Step 3 saved data, as it would look after a real test-season session.
@@ -207,7 +208,7 @@ DuelBookDB = {
 
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 
-check("schema bumped to 6", DuelBookDB.schemaVersion == 6)
+check("schema bumped to 7", DuelBookDB.schemaVersion == 7)
 check("old duel kept", DuelBookDB.duels[1].winner == "Asha Brightvale")
 check("testRatings migrated to publicElo.alpha", DuelBookDB.publicElo.alpha["Asha Brightvale"].publicElo == 1016)
 check("release publicElo stays empty", next(DuelBookDB.publicElo.release) == nil)

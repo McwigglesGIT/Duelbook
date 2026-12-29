@@ -161,14 +161,15 @@ loadAddonFile("DuelBook/Comm.lua")
 loadAddonFile("DuelBook/Rated.lua")
 loadAddonFile("DuelBook/Match.lua")
 loadAddonFile("DuelBook/UI.lua")
+loadAddonFile("DuelBook/Minimap.lua")
 loadAddonFile("DuelBook/CommTest.lua")
 
 DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.0", ns.VERSION == "0.7.0" and ns.ADDON_VERSION == "0.7.0")
-check("schema is 6", DuelBookDB.schemaVersion == 6)
+check("version is 0.7.1", ns.VERSION == "0.7.1" and ns.ADDON_VERSION == "0.7.1")
+check("schema is 7", DuelBookDB.schemaVersion == 7)
 check("test season stays on", ns.TEST_SEASON == true)
 
 local name, badge = ns.GetRankBand(1000)

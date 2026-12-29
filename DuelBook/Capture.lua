@@ -60,7 +60,7 @@ local function RememberSkip(reason, winner, loser, outcome)
   if winner and loser then
     who = " (" .. tostring(winner) .. " vs " .. tostring(loser) .. ")"
   end
-  ns.Print("Ignored a duel" .. who .. ". " .. reason)
+  ns.Notify("Ignored a duel" .. who .. ". " .. reason, "warn")
   ns.Debug("Skip detail: outcome=" .. tostring(outcome) .. " reason=" .. tostring(reason))
 end
 
@@ -532,7 +532,7 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
       if ns.OnLocalRatedDuel then
         ns.SafeHandler("rated local merge", ns.OnLocalRatedDuel, existing)
       end
-      ns.Print("Merged a local result with a duel that was already reported.")
+      ns.Notify("Merged a local result with a duel that was already reported.", "duel")
       return true
     end
   end
@@ -574,8 +574,8 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
   if record.isTest then
     tag = " [TEST]"
   end
-  ns.Print("Counted" .. tag .. " " .. outcome .. ": " .. winner .. " (" .. winnerLevel .. ") beat " .. loser .. " (" .. loserLevel .. ").")
-  ns.Print("  saved as duel #" .. tostring(#ns.db.duels) .. " at " .. ns.FormatTime(stamp) .. " using " .. source)
+  ns.Notify("Counted" .. tag .. " " .. outcome .. ": " .. winner .. " (" .. winnerLevel .. ") beat " .. loser .. " (" .. loserLevel .. ").", "duel")
+  ns.Notify("Saved as duel #" .. tostring(#ns.db.duels) .. " at " .. ns.FormatTime(stamp) .. ".", "duel")
   return true
 end
 
@@ -854,7 +854,7 @@ function ns.InitCapture()
   end
 
   if #duelPatterns == 0 then
-    ns.Print("Warning: duel result strings were not found. Type /duelbook debug.")
+    ns.Notify("Duel result strings were not found. Type /duelbook debug.", "warn")
   end
 end
 

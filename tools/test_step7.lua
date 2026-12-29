@@ -158,14 +158,16 @@ loadAddonFile("DuelBook/Comm.lua")
 loadAddonFile("DuelBook/Rated.lua")
 loadAddonFile("DuelBook/Match.lua")
 loadAddonFile("DuelBook/UI.lua")
+loadAddonFile("DuelBook/Minimap.lua")
 loadAddonFile("DuelBook/CommTest.lua")
 
 DuelBookDB = nil
+ns.RATED_OPEN_QUEUE = true
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.0", ns.VERSION == "0.7.0")
-check("schema is 6", DuelBookDB.schemaVersion == 6)
+check("version is 0.7.1", ns.VERSION == "0.7.1")
+check("schema is 7", DuelBookDB.schemaVersion == 7)
 check("round seconds constant is 300", ns.MATCH_ROUND_SECONDS == 300)
 check("round id aligns to the shared clock", ns.CurrentMatchRound(1700000100) == math.floor(1700000100 / 300))
 check("next round is 300 seconds later", ns.NextMatchRoundStart(1700000100) == 1700000400)
