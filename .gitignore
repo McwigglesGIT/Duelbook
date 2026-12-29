@@ -1,0 +1,23 @@
+# Packaged addon zips belong on GitHub Releases, not in git.
+*.zip
+
+# OS junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+
+# Editor and IDE folders
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.settings/
+*.sublime-project
+*.sublime-workspace
+
+# Local Lua tooling leftovers
+luac.out
+*.luac

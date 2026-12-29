@@ -1,0 +1,93 @@
+name: Bug report
+description: Report a DuelBook problem on WoW Forever
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing DuelBook. Fill in as much as you can.
+        `/duelbook debug` prints the addon version. `/duelbook log` prints recent events.
+        An in-game bug report export is planned for 0.7.0.
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: Describe the bug in a few sentences.
+      placeholder: After I signed up for rated duels, the Sign up button stayed on Waiting even after the round started.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps help a lot.
+      placeholder: |
+        1. Log in on a level 60 character with DuelBook 0.6.1
+        2. Type /duelbook rated
+        3. Click Sign up
+        4. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What should have happened instead?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: version_choice
+    attributes:
+      label: DuelBook version
+      description: Pick the version you were running. /duelbook debug prints it.
+      options:
+        - "0.6.1"
+        - "0.6.0"
+        - "0.5.0"
+        - "0.4.0"
+        - "0.3.0"
+        - "0.2.0"
+        - Other / not sure
+    validations:
+      required: true
+
+  - type: input
+    id: version_exact
+    attributes:
+      label: Exact DuelBook version (if Other or not sure)
+      description: Type the version string if it is not in the list above.
+      placeholder: "0.6.1"
+
+  - type: input
+    id: client_build
+    attributes:
+      label: Client build
+      description: Forever client version and interface number, if you know them.
+      placeholder: "1.60.1 / Interface 16001"
+    validations:
+      required: true
+
+  - type: textarea
+    id: bug_report
+    attributes:
+      label: DuelBook bug report
+      description: Paste /duelbook debug output, /duelbook log lines, Lua error text, or a later in-game bug report export.
+      render: markdown
+      placeholder: |
+        Paste the report here.
+    validations:
+      required: false
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag images into this box if the window, chat, or error is involved.
+    validations:
+      required: false

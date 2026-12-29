@@ -1,0 +1,85 @@
+# Changelog
+
+All notable changes to DuelBook are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+DuelBook is in an alpha test season. Ratings shown now reset at the full release.
+
+## [0.6.1] - 2026-12-29
+
+### Changed
+
+- Redesigned the main window: charcoal panels, amber accent, aligned ladder columns, rank insignia, and custom scroll gutters that no longer cover rows.
+- Split Recent Duels onto its own bottom tab. Public Ladder now shows a Latest card and an Open Rated button.
+- Rated tab uses the same card layout, gold primary action, status strip, and My match card.
+- Window refreshes live counts, countdown, ladder, recent duels, and match status while it is open.
+
+### Notes
+
+- Addon behaviour outside the window layout is unchanged from 0.6.0.
+- Schema version stays 5. Test season stays on.
+
+## [0.6.0] - 2026-12-29
+
+### Added
+
+- Automatic rated matchmaking: every client pairs the same sign-up snapshot by rating, with a widening rating gap for players who wait.
+- Match acks, a 15-minute no-result timeout, and a No duel happened cancel.
+- Key binding `Toggle DuelBook window` (`Bindings.xml`).
+- `/duelbook match` to print the current rated match.
+
+### Changed
+
+- Rated tab polish: status strip, one large primary button, player cards, and a My match panel.
+- Schema version 5. Saved data from earlier versions is kept.
+
+## [0.5.0] - 2026-12-29
+
+### Added
+
+- Rated tab with daily sign-up, withdraw, and a shared sign-up list.
+- Manual challenges with Accept / Decline. Challenges expire after 2 minutes.
+- Separate rated Elo. A rated result counts only when both duelists report the same winner within 10 minutes.
+- Anti-boost cap: the same pair can earn rated credit at most 3 times between daily resets.
+- Persistent event log (`/duelbook log`).
+- `/duelbook rated`, `/duelbook signup`, `/duelbook withdraw`, and `/duelbook resettime HH:MM`.
+
+### Fixed
+
+- Main window background is a solid fill on Forever's modern UI (step 5b).
+
+## [0.4.0] - 2026-12-29
+
+### Added
+
+- Automatic level lookup from visible units, saved cache, and a quiet `/who` queue.
+- Pending duels wait up to 5 minutes for a missing level.
+- Public Ladder window, minimap button, and `/duelbook commtest`.
+- Public Elo tables split into test-season and release seasons.
+
+### Changed
+
+- Schema version 2. Step 3 ratings are copied forward; old tables are kept.
+
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- Elo ratings (start 1000, K-factor 32) for counted level-60 duels.
+- Main window with Leaderboard and Recent Duels.
+- Test season flag. Fake `/duelbook testduel` rows do not change ratings.
+- `/duelbook show`, `/duelbook ratings`, `/duelbook rebuildratings`, `/duelbook resetratings confirm`, and `/duelbook resettest confirm`.
+
+## [0.2.0] - 2026-12-29
+
+### Added
+
+- Duel capture from the client's own global strings (`DUEL_WINNER_KNOCKOUT` and `DUEL_WINNER_RETREAT`).
+- Level-60 gate: both players must be confirmed level 60 or the duel is ignored.
+- Saved duel history in `DuelBookDB`.
+- Persistence test (`/duelbook persisttest`) and capture debug commands.
+
+## [0.1.0] - 2026-12-29
+
+### Added
+
+- Addon skeleton, SavedVariables, and `/duelbook`.

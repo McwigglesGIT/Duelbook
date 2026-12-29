@@ -1,0 +1,2241 @@
+-- DuelBook UI.lua
+-- 0.6.1 visual redesign.
+--
+-- Flat card panels, one gold primary action, and a bottom nav.
+-- The look is a modern WoW PvP window: charcoal panels, amber/gold accent,
+-- and rank insignia. Panels use CreateTexture solid fills only.
+-- SetBackdrop is not called on plain frames. BackdropTemplate is not used.
+--
+-- Scroll bars are custom gutters outside the rows. FauxScrollFrameTemplate
+-- is not used: its default bar sat on top of the first, second, and last
+-- visible rows.
+
+local addonName, ns = ...
+
+-- Layout constants. Tweak these first when the window needs a nudge.
+local WINDOW_W = 460
+local WINDOW_H = 700
+local PAD = 16
+local NAV_H = 52
+local PRIMARY_H = 36
+local INFO_H = 50
+local ROW_H = 22
+local CARD_H = 34
+local SECTION_H = 16
+local GUTTER_W = 10
+local TOP_H = 28
+local TITLE_H = 26
+local SUB_H = 16
+local PILL_H = 20
+local CONTENT_X = PAD
+local CONTENT_W = WINDOW_W - (PAD * 2) - GUTTER_W - 6
+local LADDER_MAX_ROWS = 12
+local RECENT_MAX_ROWS = 14
+local SIGNUP_ROWS = 4
+local RATED_LADDER_ROWS = 3
+local RATED_RECENT_ROWS = 2
+local LIVE_INTERVAL = 0.5
+
+-- Ladder columns, measured from the left of the content area.
+local COL_RANK_X, COL_RANK_W = 4, 28
+local COL_EMBLEM_X = 32
+local COL_NAME_X, COL_NAME_W = 54, 176
+local COL_W_X, COL_W_W = 238, 36
+local COL_L_X, COL_L_W = 278, 36
+local COL_RATING_X, COL_RATING_W = 318, 90
+
+-- Recent columns.
+local COL_STATUS_X, COL_STATUS_W = 4, 16
+local COL_WIN_X, COL_WIN_W = 22, 120
+local COL_VS_X, COL_VS_W = 144, 22
+local COL_LOSE_X, COL_LOSE_W = 168, 112
+local COL_TIME_X, COL_TIME_W = 282, 52
+local COL_DELTA_X, COL_DELTA_W = 336, 72
+
+-- Charcoal PvP palette with an amber/gold accent.
+local C_PANEL = { 0.078, 0.067, 0.055 }
+local C_CARD = { 0.125, 0.106, 0.082 }
+local C_CARD_HOVER = { 0.180, 0.145, 0.090 }
+local C_CARD_SEL = { 0.240, 0.180, 0.070 }
+local C_LINE = { 0.380, 0.300, 0.160 }
+local C_MUTED = { 0.700, 0.640, 0.520 }
+local C_TEXT = { 0.960, 0.930, 0.860 }
+local C_ACCENT = { 0.961, 0.773, 0.259 }
+local C_ACCENT_DIM = { 0.420, 0.340, 0.140 }
+local C_NAV = { 0.050, 0.042, 0.034 }
+
+-- Rating bands map to the vanilla PvP insignia files PvPRank01..PvPRank14.
+-- Names are DuelBook's own and stay faction-neutral.
+-- Forever 1.60.1 ships Interface\PvPRankBadges\PvPRank01.blp through PvPRank14.blp.
+local RANK_BANDS = {
+  { min = 0,    max = 949,  badge = 1,  name = "Squire",     r = 0.55, g = 0.50, b = 0.42 },
+  { min = 950,  max = 999,  badge = 2,  name = "Recruit",    r = 0.62, g = 0.58, b = 0.48 },
+  { min = 1000, max = 1049, badge = 3,  name = "Duelist",    r = 0.72, g = 0.62, b = 0.38 },
+  { min = 1050, max = 1099, badge = 4,  name = "Veteran",    r = 0.78, g = 0.64, b = 0.32 },
+  { min = 1100, max = 1149, badge = 5,  name = "Blade",      r = 0.82, g = 0.66, b = 0.28 },
+  { min = 1150, max = 1199, badge = 6,  name = "Challenger", r = 0.86, g = 0.68, b = 0.24 },
+  { min = 1200, max = 1249, badge = 7,  name = "Contender",  r = 0.88, g = 0.70, b = 0.22 },
+  { min = 1250, max = 1299, badge = 8,  name = "Blademaster",r = 0.90, g = 0.72, b = 0.20 },
+  { min = 1300, max = 1349, badge = 9,  name = "Highblade",  r = 0.92, g = 0.74, b = 0.20 },
+  { min = 1350, max = 1399, badge = 10, name = "Banneret",   r = 0.94, g = 0.76, b = 0.22 },
+  { min = 1400, max = 1449, badge = 11, name = "Warmaster",  r = 0.95, g = 0.78, b = 0.24 },
+  { min = 1450, max = 1499, badge = 12, name = "Legend",     r = 0.96, g = 0.80, b = 0.26 },
+  { min = 1500, max = 1549, badge = 13, name = "Paragon",    r = 0.97, g = 0.82, b = 0.28 },
+  { min = 1550, max = 9999, badge = 14, name = "Sovereign",  r = 1.00, g = 0.84, b = 0.30 },
+}
+
+-- One table keeps InitUI under Lua 5.1's limit of 60 upvalues.
+local L = {
+  WINDOW_W = WINDOW_W, WINDOW_H = WINDOW_H, PAD = PAD, NAV_H = NAV_H,
+  PRIMARY_H = PRIMARY_H, INFO_H = INFO_H, ROW_H = ROW_H, CARD_H = CARD_H,
+  SECTION_H = SECTION_H, GUTTER_W = GUTTER_W, TOP_H = TOP_H, TITLE_H = TITLE_H,
+  SUB_H = SUB_H, PILL_H = PILL_H, CONTENT_X = CONTENT_X, CONTENT_W = CONTENT_W,
+  LADDER_MAX_ROWS = LADDER_MAX_ROWS, RECENT_MAX_ROWS = RECENT_MAX_ROWS,
+  SIGNUP_ROWS = SIGNUP_ROWS, RATED_LADDER_ROWS = RATED_LADDER_ROWS,
+  RATED_RECENT_ROWS = RATED_RECENT_ROWS, LIVE_INTERVAL = LIVE_INTERVAL,
+  COL_RANK_X = COL_RANK_X, COL_NAME_X = COL_NAME_X, COL_W_X = COL_W_X,
+  COL_L_X = COL_L_X, COL_RATING_X = COL_RATING_X,
+  COL_STATUS_X = COL_STATUS_X, COL_WIN_X = COL_WIN_X, COL_VS_X = COL_VS_X,
+  COL_LOSE_X = COL_LOSE_X, COL_TIME_X = COL_TIME_X, COL_DELTA_X = COL_DELTA_X,
+  C_PANEL = C_PANEL, C_CARD = C_CARD, C_MUTED = C_MUTED, C_TEXT = C_TEXT,
+  C_ACCENT = C_ACCENT, C_NAV = C_NAV,
+}
+
+local FRAME_NAME = "DuelBookMainFrame"
+local POPUP_NAME = "DuelBookChallengePopup"
+
+local currentTab = "ladder"
+local uiReady = false
+local pendingPopupId = nil
+local InitChallengePopup
+local refreshing = false
+local HideEmblem
+
+ns.backdropStatus = {
+  path = "not built yet",
+  nativeSetBackdrop = false,
+  mixinPresent = false,
+  textures = {},
+}
+
+local CLASS_COLORS = {
+  WARRIOR = { 0.78, 0.61, 0.43 },
+  MAGE = { 0.41, 0.80, 0.94 },
+  ROGUE = { 1.00, 0.96, 0.41 },
+  DRUID = { 1.00, 0.49, 0.04 },
+  HUNTER = { 0.67, 0.83, 0.45 },
+  SHAMAN = { 0.00, 0.44, 0.87 },
+  PRIEST = { 1.00, 1.00, 1.00 },
+  WARLOCK = { 0.58, 0.51, 0.79 },
+  PALADIN = { 0.96, 0.55, 0.73 },
+}
+
+local CLASS_FROM_NAME = {
+  Warrior = "WARRIOR", Mage = "MAGE", Rogue = "ROGUE", Druid = "DRUID",
+  Hunter = "HUNTER", Shaman = "SHAMAN", Priest = "PRIEST", Warlock = "WARLOCK",
+  Paladin = "PALADIN",
+}
+
+local RANK_COLORS = {
+  { 1.00, 0.82, 0.20 },
+  { 0.78, 0.80, 0.84 },
+  { 0.80, 0.50, 0.20 },
+}
+
+local function CreateSafeFrame(frameType, name, parent, template)
+  if template and template ~= "BackdropTemplate" then
+    local ok, frame = pcall(CreateFrame, frameType, name, parent, template)
+    if ok and frame then
+      return frame
+    end
+  end
+  return CreateFrame(frameType, name, parent)
+end
+
+local function NoteTexture(path, loaded)
+  ns.backdropStatus.textures[path] = loaded and true or false
+end
+
+local function SetSolid(tex, r, g, b, a)
+  if not tex then
+    return
+  end
+  a = a or 1
+  if tex.SetColorTexture then
+    local ok = pcall(tex.SetColorTexture, tex, r, g, b, a)
+    if ok then
+      return
+    end
+  end
+  if tex.SetTexture then
+    local ok = pcall(tex.SetTexture, tex, r, g, b, a)
+    if ok then
+      return
+    end
+    pcall(tex.SetTexture, tex, "Interface\\Buttons\\WHITE8X8")
+    if tex.SetVertexColor then
+      pcall(tex.SetVertexColor, tex, r, g, b, a)
+    end
+  end
+end
+
+local function TextureLoaded(tex, path)
+  if not tex or not path or not tex.SetTexture then
+    return false
+  end
+  local ok, result = pcall(tex.SetTexture, tex, path)
+  if not ok or result == false then
+    NoteTexture(path, false)
+    return false
+  end
+  if tex.GetTexture then
+    local gotOk, got = pcall(tex.GetTexture, tex)
+    if gotOk and (got == nil or got == "") then
+      NoteTexture(path, false)
+      return false
+    end
+  end
+  NoteTexture(path, true)
+  return true
+end
+
+local function PaintFirst(tex, paths, r, g, b, a)
+  if not tex then
+    return false
+  end
+  for i = 1, #paths do
+    if TextureLoaded(tex, paths[i]) then
+      return true
+    end
+  end
+  SetSolid(tex, r or 0, g or 0, b or 0, a or 1)
+  return false
+end
+
+local function Solid(parent, layer, r, g, b, a)
+  local tex = parent:CreateTexture(nil, layer or "BACKGROUND")
+  tex:SetAllPoints(parent)
+  SetSolid(tex, r, g, b, a or 1)
+  return tex
+end
+
+local function Font(kind)
+  if kind == "title" then
+    return GameFontNormalLarge or GameFontNormal
+  end
+  if kind == "header" then
+    return GameFontNormal or GameFontHighlight
+  end
+  if kind == "small" then
+    return GameFontNormalSmall or GameFontHighlightSmall or GameFontNormal
+  end
+  if kind == "muted" then
+    return GameFontDisable or GameFontDisableSmall or GameFontHighlightSmall or GameFontNormal
+  end
+  return GameFontHighlightSmall or GameFontHighlight or GameFontNormal
+end
+
+local function MakeLabel(parent, fontObject, size)
+  local label = parent:CreateFontString(nil, "OVERLAY")
+  if fontObject and label.SetFontObject then
+    label:SetFontObject(fontObject)
+  elseif label.SetFont then
+    label:SetFont("Fonts\\FRIZQT__.TTF", size or 12)
+  end
+  if label.SetJustifyH then
+    label:SetJustifyH("LEFT")
+  end
+  return label
+end
+
+local function ColorLabel(label, r, g, b)
+  if label and label.SetTextColor then
+    label:SetTextColor(r, g, b)
+  end
+end
+
+local function Justify(label, how)
+  if label and label.SetJustifyH then
+    label:SetJustifyH(how)
+  end
+end
+
+local function SetTextIf(label, text)
+  if not label then
+    return
+  end
+  text = text or ""
+  if label.GetText and label:GetText() == text then
+    return
+  end
+  label:SetText(text)
+end
+
+local function ClassRGB(classFile)
+  if not classFile then
+    return C_TEXT[1], C_TEXT[2], C_TEXT[3]
+  end
+  local file = CLASS_FROM_NAME[classFile] or string.upper(tostring(classFile))
+  if RAID_CLASS_COLORS and RAID_CLASS_COLORS[file] then
+    local c = RAID_CLASS_COLORS[file]
+    return c.r or 1, c.g or 0.82, c.b or 0
+  end
+  local built = CLASS_COLORS[file]
+  if built then
+    return built[1], built[2], built[3]
+  end
+  return C_TEXT[1], C_TEXT[2], C_TEXT[3]
+end
+
+local function ShowTip(owner, text)
+  if not text or text == "" then
+    return
+  end
+  if GameTooltip and GameTooltip.SetOwner then
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    if GameTooltip.SetText then
+      GameTooltip:SetText(text, 1, 1, 1)
+    end
+    if GameTooltip.Show then
+      GameTooltip:Show()
+    end
+  end
+end
+
+local function HideTip()
+  if GameTooltip and GameTooltip.Hide then
+    GameTooltip:Hide()
+  end
+end
+
+local function FrameSize(frame, fallbackW, fallbackH)
+  local w, h = fallbackW, fallbackH
+  if frame then
+    if frame._layoutW then
+      w = frame._layoutW
+    elseif frame.GetWidth then
+      w = frame:GetWidth() or w
+    end
+    if frame._layoutH then
+      h = frame._layoutH
+    elseif frame.GetHeight then
+      h = frame:GetHeight() or h
+    end
+  end
+  return w, h
+end
+
+-- Reusable chrome ---------------------------------------------------------
+
+local function MakePanel(parent, r, g, b, a)
+  local panel = CreateFrame("Frame", nil, parent)
+  if panel.CreateTexture then
+    panel.bg = Solid(panel, "BACKGROUND", r or C_CARD[1], g or C_CARD[2], b or C_CARD[3], a or 1)
+  end
+  return panel
+end
+
+local function MakeBorder(frame, r, g, b)
+  if not frame or not frame.CreateTexture then
+    return
+  end
+  if frame.manualBorder then
+    return
+  end
+  frame.manualBorder = {}
+  local width, height = FrameSize(frame, WINDOW_W, WINDOW_H)
+  r = r or C_LINE[1]
+  g = g or C_LINE[2]
+  b = b or C_LINE[3]
+
+  local function Piece(point, rel, x, y, w, h)
+    local tex = frame:CreateTexture(nil, "BORDER")
+    tex:SetPoint(point, frame, rel, x, y)
+    tex:SetWidth(w)
+    tex:SetHeight(h)
+    SetSolid(tex, r, g, b, 1)
+    frame.manualBorder[#frame.manualBorder + 1] = tex
+    return tex
+  end
+
+  -- Clean 1px square edge. No ornate dialog art and no fake corner caps.
+  Piece("TOPLEFT", "TOPLEFT", 0, 0, width, 1)
+  Piece("BOTTOMLEFT", "BOTTOMLEFT", 0, 0, width, 1)
+  Piece("TOPLEFT", "TOPLEFT", 0, 0, 1, height)
+  Piece("TOPRIGHT", "TOPRIGHT", 0, 0, 1, height)
+end
+
+local function PaintFrame(frame, r, g, b, a)
+  r = r or C_PANEL[1]
+  g = g or C_PANEL[2]
+  b = b or C_PANEL[3]
+  a = a or 0.98
+  if frame.CreateTexture and not frame.fallbackBg then
+    frame.fallbackBg = Solid(frame, "BACKGROUND", r, g, b, a)
+  elseif frame.fallbackBg then
+    SetSolid(frame.fallbackBg, r, g, b, a)
+  end
+  ns.backdropStatus.nativeSetBackdrop = frame and frame.SetBackdrop and true or false
+  ns.backdropStatus.mixinPresent = BackdropTemplateMixin and true or false
+  ns.backdropStatus.path = "manual textures"
+  MakeBorder(frame)
+end
+
+function ns.PrintBackdropDebug()
+  ns.Print("Backdrop check:")
+  ns.Print("  path used: " .. tostring(ns.backdropStatus.path))
+  ns.Print("  native SetBackdrop on frame: " .. tostring(ns.backdropStatus.nativeSetBackdrop))
+  ns.Print("  BackdropTemplateMixin exists: " .. tostring(ns.backdropStatus.mixinPresent))
+  ns.Print("  SetColorTexture exists: " .. tostring(ns.mainFrame and ns.mainFrame.fallbackBg and ns.mainFrame.fallbackBg.SetColorTexture and true or false))
+  for path, loaded in pairs(ns.backdropStatus.textures) do
+    ns.Print("  texture " .. tostring(path) .. ": " .. (loaded and "loaded" or "fallback colour"))
+  end
+  if ns.rankBadgeLoaded then
+    for i = 1, 14 do
+      ns.Print("  rank badge " .. string.format("%02d", i) .. ": " .. (ns.rankBadgeLoaded[i] and "loaded" or "fallback emblem"))
+    end
+  end
+end
+
+do
+  local previousWhoDebug = ns.PrintWhoDebug
+  function ns.PrintWhoDebug()
+    if previousWhoDebug then
+      previousWhoDebug()
+    end
+    ns.PrintBackdropDebug()
+  end
+end
+
+local function MakeButton(parent, text, width, height, primary)
+  local button = CreateFrame("Button", nil, parent)
+  button:SetWidth(width)
+  button:SetHeight(height)
+  button._layoutW = width
+  button._layoutH = height
+  button.primary = primary and true or false
+  if button.CreateTexture then
+    button.bg = button:CreateTexture(nil, "BACKGROUND")
+    button.bg:SetAllPoints(button)
+    if primary then
+      SetSolid(button.bg, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    else
+      SetSolid(button.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    end
+  end
+  button.label = MakeLabel(button, Font("small"), 12)
+  button.label:SetPoint("CENTER", button, "CENTER", 0, 0)
+  Justify(button.label, "CENTER")
+  button.label:SetText(text or "")
+  if primary then
+    ColorLabel(button.label, C_PANEL[1], C_PANEL[2], C_PANEL[3])
+  else
+    ColorLabel(button.label, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+  end
+  function button:SetText(value)
+    self.label:SetText(value or "")
+  end
+  function button:GetText()
+    return self.label:GetText()
+  end
+  button:SetScript("OnEnter", function(self)
+    if not self.bg then
+      return
+    end
+    if self.primary then
+      SetSolid(self.bg, 1.00, 0.84, 0.38, 1)
+    else
+      SetSolid(self.bg, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
+    end
+    if self.tipText then
+      ShowTip(self, self.tipText)
+    end
+  end)
+  button:SetScript("OnLeave", function(self)
+    HideTip()
+    if not self.bg then
+      return
+    end
+    if self.primary then
+      SetSolid(self.bg, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    else
+      SetSolid(self.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    end
+  end)
+  return button
+end
+
+local function MakeIconButton(parent, paths, tip)
+  local button = CreateFrame("Button", nil, parent)
+  button:SetWidth(22)
+  button:SetHeight(22)
+  button.tipText = tip
+  if button.CreateTexture then
+    button.bg = button:CreateTexture(nil, "BACKGROUND")
+    button.bg:SetAllPoints(button)
+    SetSolid(button.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetWidth(12)
+    button.icon:SetHeight(12)
+    button.icon:SetPoint("CENTER", button, "CENTER", 0, 0)
+    PaintFirst(button.icon, paths, C_TEXT[1], C_TEXT[2], C_TEXT[3], 1)
+  end
+  button:SetScript("OnEnter", function(self)
+    if self.bg then
+      SetSolid(self.bg, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
+    end
+    ShowTip(self, self.tipText)
+  end)
+  button:SetScript("OnLeave", function(self)
+    HideTip()
+    if self.bg then
+      SetSolid(self.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    end
+  end)
+  return button
+end
+
+local function MakeHeader(parent)
+  local header = CreateFrame("Frame", nil, parent)
+  header:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -PAD)
+  header:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, -PAD)
+  header:SetHeight(TOP_H + TITLE_H + SUB_H + PILL_H + 10)
+
+  header.pill = MakePanel(header, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+  header.pill:SetPoint("TOPLEFT", header, "TOPLEFT", 0, 0)
+  header.pill:SetWidth(168)
+  header.pill:SetHeight(TOP_H)
+  header.pill._layoutW = 168
+  header.pill._layoutH = TOP_H
+  MakeBorder(header.pill)
+  if header.pill.CreateTexture then
+    header.pill.dot = header.pill:CreateTexture(nil, "ARTWORK")
+    header.pill.dot:SetWidth(8)
+    header.pill.dot:SetHeight(8)
+    header.pill.dot:SetPoint("LEFT", header.pill, "LEFT", 8, 0)
+    SetSolid(header.pill.dot, 0.35, 0.82, 0.45, 1)
+  end
+  header.pill.label = MakeLabel(header.pill, Font("small"), 11)
+  header.pill.label:SetPoint("LEFT", header.pill, "LEFT", 22, 0)
+  if header.pill.label.SetWidth then
+    header.pill.label:SetWidth(140)
+  end
+  header.pill.label:SetText("Test season")
+  ColorLabel(header.pill.label, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+
+  if header.CreateTexture then
+    header.crest = header:CreateTexture(nil, "ARTWORK")
+    header.crest:SetWidth(18)
+    header.crest:SetHeight(18)
+    header.crest:SetPoint("TOPLEFT", header, "TOPLEFT", 0, -(TOP_H + 10))
+    PaintFirst(header.crest, {
+      "Interface\\Icons\\Ability_DualWield",
+      "Interface\\Icons\\INV_Sword_04",
+      "Interface\\PvPRankBadges\\PvPRank01",
+    }, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+  end
+  header.title = MakeLabel(header, Font("title"), 16)
+  header.title:SetPoint("TOPLEFT", header, "TOPLEFT", 24, -(TOP_H + 8))
+  header.title:SetText("Public Ladder")
+  ColorLabel(header.title, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+
+  header.sub = MakeLabel(header, Font("muted"), 11)
+  header.sub:SetPoint("TOPLEFT", header.title, "BOTTOMLEFT", 0, -2)
+  header.sub:SetText("")
+  ColorLabel(header.sub, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+
+  header.pillA = MakePanel(header, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+  header.pillA:SetPoint("TOPLEFT", header.sub, "BOTTOMLEFT", 0, -6)
+  header.pillA:SetWidth(118)
+  header.pillA:SetHeight(PILL_H)
+  header.pillA._layoutW = 118
+  header.pillA._layoutH = PILL_H
+  MakeBorder(header.pillA)
+  if header.pillA.CreateTexture then
+    header.pillA.dot = header.pillA:CreateTexture(nil, "ARTWORK")
+    header.pillA.dot:SetWidth(6)
+    header.pillA.dot:SetHeight(6)
+    header.pillA.dot:SetPoint("LEFT", header.pillA, "LEFT", 8, 0)
+    SetSolid(header.pillA.dot, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+  end
+  header.pillA.label = MakeLabel(header.pillA, Font("small"), 11)
+  header.pillA.label:SetPoint("LEFT", header.pillA, "LEFT", 18, 0)
+  header.pillA.label:SetText("0 duels today")
+  ColorLabel(header.pillA.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+
+  header.pillB = MakePanel(header, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+  header.pillB:SetPoint("LEFT", header.pillA, "RIGHT", 8, 0)
+  header.pillB:SetWidth(128)
+  header.pillB:SetHeight(PILL_H)
+  header.pillB._layoutW = 128
+  header.pillB._layoutH = PILL_H
+  MakeBorder(header.pillB)
+  header.pillB.label = MakeLabel(header.pillB, Font("small"), 11)
+  header.pillB.label:SetPoint("LEFT", header.pillB, "LEFT", 8, 0)
+  header.pillB.label:SetText("Next round 0:00")
+  ColorLabel(header.pillB.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+
+  return header
+end
+
+local function MakeColumnHeaders(parent, columns)
+  local header = CreateFrame("Frame", nil, parent)
+  header:SetWidth(CONTENT_W)
+  header:SetHeight(SECTION_H)
+  header.labels = {}
+  for i = 1, #columns do
+    local col = columns[i]
+    local label = MakeLabel(header, Font("small"), 11)
+    label:SetPoint("LEFT", header, "LEFT", col.x, 0)
+    if label.SetWidth then
+      label:SetWidth(col.w)
+    end
+    Justify(label, col.align or "LEFT")
+    label:SetText(col.text or "")
+    ColorLabel(label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+    header.labels[i] = label
+  end
+  if header.CreateTexture then
+    header.rule = header:CreateTexture(nil, "ARTWORK")
+    header.rule:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
+    header.rule:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
+    header.rule:SetHeight(1)
+    SetSolid(header.rule, C_LINE[1], C_LINE[2], C_LINE[3], 1)
+  end
+  return header
+end
+
+local function PaintRow(row, selected)
+  if not row or not row.stripe then
+    return
+  end
+  if selected then
+    SetSolid(row.stripe, C_CARD_SEL[1], C_CARD_SEL[2], C_CARD_SEL[3], 1)
+  elseif row.hovered then
+    SetSolid(row.stripe, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
+  elseif row.alt then
+    SetSolid(row.stripe, 0.145, 0.132, 0.220, 1)
+  else
+    SetSolid(row.stripe, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+  end
+  if row.outline then
+    if selected then
+      SetSolid(row.outline, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+      row.outline:Show()
+    else
+      row.outline:Hide()
+    end
+  end
+end
+
+local function MakeRow(parent, width, height)
+  local row = CreateFrame("Frame", nil, parent)
+  row:SetWidth(width or CONTENT_W)
+  row:SetHeight(height or ROW_H)
+  row:EnableMouse(true)
+  if row.CreateTexture then
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetAllPoints(row)
+    SetSolid(row.stripe, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    row.outline = row:CreateTexture(nil, "BORDER")
+    row.outline:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    row.outline:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
+    row.outline:SetHeight(1)
+    SetSolid(row.outline, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    row.outline:Hide()
+  end
+  row:SetScript("OnEnter", function(self)
+    self.hovered = true
+    PaintRow(self, self.selected)
+    if self.tipText then
+      ShowTip(self, self.tipText)
+    end
+  end)
+  row:SetScript("OnLeave", function(self)
+    self.hovered = false
+    PaintRow(self, self.selected)
+    HideTip()
+  end)
+  return row
+end
+
+local function MakeTab(parent, text, iconPaths, width)
+  local tab = CreateFrame("Button", nil, parent)
+  tab:SetWidth(width)
+  tab:SetHeight(NAV_H - 8)
+  tab.isTab = true
+  if tab.CreateTexture then
+    tab.bg = tab:CreateTexture(nil, "BACKGROUND")
+    tab.bg:SetAllPoints(tab)
+    SetSolid(tab.bg, C_NAV[1], C_NAV[2], C_NAV[3], 1)
+    tab.icon = tab:CreateTexture(nil, "ARTWORK")
+    tab.icon:SetWidth(16)
+    tab.icon:SetHeight(16)
+    tab.icon:SetPoint("TOP", tab, "TOP", 0, -4)
+    PaintFirst(tab.icon, iconPaths, C_MUTED[1], C_MUTED[2], C_MUTED[3], 1)
+  end
+  tab.label = MakeLabel(tab, Font("small"), 11)
+  tab.label:SetPoint("BOTTOM", tab, "BOTTOM", 0, 4)
+  Justify(tab.label, "CENTER")
+  tab.label:SetText(text or "")
+  ColorLabel(tab.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+  function tab:SetText(value)
+    self.label:SetText(value or "")
+  end
+  function tab:GetText()
+    return self.label:GetText()
+  end
+  tab:SetScript("OnEnter", function(self)
+    if self.bg then
+      SetSolid(self.bg, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
+    end
+  end)
+  tab:SetScript("OnLeave", function()
+    if ns.RefreshUI then
+      ns.RefreshUI()
+    end
+  end)
+  return tab
+end
+
+local function MakeScrollGutter(parent, name)
+  local gutter = CreateFrame("Frame", name, parent)
+  gutter:SetWidth(GUTTER_W)
+  if gutter.CreateTexture then
+    gutter.track = gutter:CreateTexture(nil, "BACKGROUND")
+    gutter.track:SetAllPoints(gutter)
+    SetSolid(gutter.track, C_NAV[1], C_NAV[2], C_NAV[3], 1)
+    gutter.thumb = gutter:CreateTexture(nil, "ARTWORK")
+    gutter.thumb:SetWidth(GUTTER_W - 4)
+    gutter.thumb:SetHeight(24)
+    gutter.thumb:SetPoint("TOP", gutter, "TOP", 0, -2)
+    SetSolid(gutter.thumb, C_ACCENT_DIM[1], C_ACCENT_DIM[2], C_ACCENT_DIM[3], 1)
+  end
+  gutter:Hide()
+  return gutter
+end
+
+local function UpdateGutter(gutter, offset, total, visible)
+  if not gutter then
+    return
+  end
+  if not total or total <= visible then
+    gutter:Hide()
+    return
+  end
+  gutter:Show()
+  if not gutter.thumb then
+    return
+  end
+  local trackH = 80
+  if gutter.GetHeight then
+    trackH = gutter:GetHeight() or trackH
+  elseif gutter._layoutH then
+    trackH = gutter._layoutH
+  end
+  local thumbH = math.max(16, math.floor(trackH * (visible / total)))
+  if gutter.thumb.SetHeight then
+    gutter.thumb:SetHeight(thumbH)
+  end
+  local maxOff = total - visible
+  local travel = math.max(0, trackH - thumbH - 4)
+  local y = -2
+  if maxOff > 0 then
+    y = -2 - math.floor(travel * (offset / maxOff))
+  end
+  if gutter.thumb.ClearAllPoints then
+    gutter.thumb:ClearAllPoints()
+  end
+  gutter.thumb:SetPoint("TOP", gutter, "TOP", 0, y)
+end
+
+function ns.FormatTimeAgo(stamp)
+  if type(stamp) ~= "number" or stamp <= 0 then
+    return ""
+  end
+  local now = ns.Now()
+  local diff = now - stamp
+  if diff < 0 then
+    diff = 0
+  end
+  if diff < 60 then
+    return tostring(diff) .. "s ago"
+  end
+  if diff < 3600 then
+    return tostring(math.floor(diff / 60)) .. "m ago"
+  end
+  if diff < 86400 then
+    return tostring(math.floor(diff / 3600)) .. "h ago"
+  end
+  return ns.FormatTime(stamp)
+end
+
+local function DeltaText(duel)
+  if not duel or duel.isTest then
+    return "—", C_MUTED[1], C_MUTED[2], C_MUTED[3]
+  end
+  if duel.winnerDelta == nil then
+    return "", 1, 1, 1
+  end
+  local win = duel.winnerDelta
+  local lose = duel.loserDelta or 0
+  local winText = (win >= 0 and "+" or "") .. tostring(win)
+  local loseText = (lose >= 0 and "+" or "") .. tostring(lose)
+  return winText .. " / " .. loseText, 0.35, 0.86, 0.45
+end
+
+local function SaveWindowPosition(frame)
+  if not ns.db or not frame.GetPoint then
+    return
+  end
+  local point, _, _, x, y = frame:GetPoint(1)
+  if not point then
+    return
+  end
+  if type(ns.db.settings) ~= "table" then
+    ns.db.settings = {}
+  end
+  ns.db.settings.window = { point = point, x = x or 0, y = y or 0 }
+end
+
+local function RestoreWindowPosition(frame)
+  local saved = ns.db and ns.db.settings and ns.db.settings.window
+  frame:ClearAllPoints()
+  if saved and saved.point then
+    frame:SetPoint(saved.point, UIParent, saved.point, saved.x or 0, saved.y or 0)
+  else
+    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+  end
+end
+
+function ns.SetWindowScale(value)
+  local scale = tonumber(value)
+  if not scale or scale < 0.7 or scale > 1.3 then
+    ns.Print("Usage: /duelbook scale 0.7 to 1.3")
+    return false
+  end
+  if not ns.db then
+    ns.InitDB()
+  end
+  ns.db.settings.windowScale = scale
+  local frame = ns.mainFrame or ns.InitUI()
+  if frame.SetScale then
+    frame:SetScale(scale)
+  end
+  ns.Print("Window scale set to " .. tostring(scale) .. ".")
+  return true
+end
+
+local function ApplySavedScale(frame)
+  local scale = ns.db and ns.db.settings and ns.db.settings.windowScale or 1
+  if type(scale) ~= "number" then
+    scale = 1
+  end
+  if scale < 0.7 then
+    scale = 0.7
+  end
+  if scale > 1.3 then
+    scale = 1.3
+  end
+  if frame.SetScale then
+    frame:SetScale(scale)
+  end
+end
+
+local function HighlightTabs(frame)
+  local function PaintTab(tab, active)
+    if not tab then
+      return
+    end
+    if tab.bg then
+      if active then
+        SetSolid(tab.bg, 0.180, 0.150, 0.090, 1)
+      else
+        SetSolid(tab.bg, C_NAV[1], C_NAV[2], C_NAV[3], 1)
+      end
+    end
+    if active then
+      ColorLabel(tab.label, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+      if tab.icon and tab.icon.SetVertexColor then
+        pcall(tab.icon.SetVertexColor, tab.icon, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+      end
+    else
+      ColorLabel(tab.label, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+      if tab.icon and tab.icon.SetVertexColor then
+        pcall(tab.icon.SetVertexColor, tab.icon, C_MUTED[1], C_MUTED[2], C_MUTED[3], 1)
+      end
+    end
+  end
+  PaintTab(frame.tabLadder, currentTab == "ladder")
+  PaintTab(frame.tabRated, currentTab == "rated")
+  PaintTab(frame.tabRecent, currentTab == "recent")
+end
+
+local function ClearRow(row, cols)
+  for i = 1, cols do
+    if row["col" .. i] then
+      row["col" .. i]:SetText("")
+    end
+  end
+  row.tipText = nil
+  row.selected = false
+  row.playerName = nil
+  HideEmblem(row)
+  row:Hide()
+end
+
+local function SameDay(a, b)
+  if type(date) == "function" then
+    return date("%Y%m%d", a) == date("%Y%m%d", b)
+  end
+  return math.floor(a / 86400) == math.floor(b / 86400)
+end
+
+local function DuelsToday()
+  local duels = ns.db and ns.db.duels or {}
+  local now = ns.Now()
+  local n = 0
+  for i = 1, #duels do
+    local duel = duels[i]
+    if duel and duel.serverTime and SameDay(duel.serverTime, now) then
+      n = n + 1
+    end
+  end
+  return n
+end
+
+local function NextRoundText()
+  local left = 0
+  if ns.SecondsToNextMatchRound then
+    left = ns.SecondsToNextMatchRound() or 0
+  end
+  if left < 0 then
+    left = 0
+  end
+  local mins = math.floor(left / 60)
+  local secs = left % 60
+  return "Next round " .. string.format("%d:%02d", mins, secs)
+end
+
+local function ZoneOrSeason()
+  if type(GetZoneText) == "function" then
+    local ok, zone = pcall(GetZoneText)
+    if ok and type(zone) == "string" and zone ~= "" then
+      return zone
+    end
+  end
+  if ns.TEST_SEASON then
+    return "Test season"
+  end
+  return "DuelBook"
+end
+
+local function StatusBadge(duel)
+  if not duel then
+    return "", C_MUTED[1], C_MUTED[2], C_MUTED[3], ""
+  end
+  if duel.isTest then
+    return "F", C_MUTED[1], C_MUTED[2], C_MUTED[3], "Fake test duel. No rating change."
+  end
+  local ratedStatus = nil
+  if ns.GetRatedRecent then
+    local ratedRows = ns.GetRatedRecent(50)
+    for r = 1, #ratedRows do
+      local rated = ratedRows[r]
+      if rated and rated.winner == duel.winner and rated.loser == duel.loser then
+        ratedStatus = rated.status
+        break
+      end
+    end
+  end
+  if ratedStatus == "disputed" then
+    return "D", 0.95, 0.40, 0.28, "Rated result disputed. Ratings were not changed."
+  end
+  if ratedStatus == "capped" then
+    return "C", 0.90, 0.75, 0.25, "Rated pair cap reached for today."
+  end
+  if ratedStatus == "unconfirmed" or duel.confirm == "unconfirmed" then
+    return "?", 0.90, 0.80, 0.35, "Waiting for the other duelist's report."
+  end
+  if duel.confirm == "confirmed" or ratedStatus == "confirmed" then
+    return "•", 0.35, 0.86, 0.45, "Both duelists reported the same result."
+  end
+  if duel.test then
+    return "T", C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], "Test season duel. Ratings reset at release."
+  end
+  return "•", C_MUTED[1], C_MUTED[2], C_MUTED[3], "Local capture."
+end
+
+local function BandForRating(rating)
+  rating = tonumber(rating) or 1000
+  local chosen = RANK_BANDS[1]
+  for i = 1, #RANK_BANDS do
+    local band = RANK_BANDS[i]
+    if rating >= band.min then
+      chosen = band
+    end
+  end
+  return chosen
+end
+
+function ns.GetRankBand(rating)
+  local band = BandForRating(rating)
+  return band.name, band.badge, band.min, band.max
+end
+
+local function BadgePath(badge)
+  return string.format("Interface\\PvPRankBadges\\PvPRank%02d", badge)
+end
+
+local function ProbeRankBadges(parent)
+  ns.rankBadgeLoaded = {}
+  if not parent or not parent.CreateTexture then
+    return
+  end
+  local probe = parent:CreateTexture(nil, "BACKGROUND")
+  for i = 1, 14 do
+    local path = BadgePath(i)
+    ns.rankBadgeLoaded[i] = TextureLoaded(probe, path) and true or false
+  end
+  if probe.Hide then
+    probe:Hide()
+  end
+end
+
+HideEmblem = function(host)
+  if not host then
+    return
+  end
+  if host.emblem then
+    host.emblem:Hide()
+  end
+  if host.glow then
+    host.glow:Hide()
+  end
+  if host.fallback then
+    host.fallback:Hide()
+  end
+  if host.fallbackInner then
+    host.fallbackInner:Hide()
+  end
+end
+
+local function ApplyEmblem(host, rating, place)
+  if not host then
+    return nil
+  end
+  local band = BandForRating(rating)
+  local loaded = false
+  if host.emblem then
+    host.emblem:Show()
+    loaded = TextureLoaded(host.emblem, BadgePath(band.badge))
+    if loaded and host.emblem.SetVertexColor then
+      pcall(host.emblem.SetVertexColor, host.emblem, 1, 1, 1, 1)
+    end
+  end
+  if loaded then
+    if host.fallback then
+      host.fallback:Hide()
+    end
+    if host.fallbackInner then
+      host.fallbackInner:Hide()
+    end
+  else
+    if host.emblem then
+      host.emblem:Hide()
+    end
+    if host.fallback then
+      host.fallback:Show()
+      SetSolid(host.fallback, band.r, band.g, band.b, 1)
+      if host.fallback.SetRotation then
+        pcall(host.fallback.SetRotation, host.fallback, 0.785398)
+      end
+    end
+    if host.fallbackInner then
+      host.fallbackInner:Show()
+      SetSolid(host.fallbackInner, 0.08, 0.06, 0.04, 1)
+    end
+  end
+  if host.glow then
+    if place and place <= 3 then
+      local c = RANK_COLORS[place]
+      host.glow:Show()
+      SetSolid(host.glow, c[1], c[2], c[3], 0.95)
+    else
+      host.glow:Hide()
+    end
+  end
+  return band
+end
+
+local function PlaceRank(row, rank, rating)
+  SetTextIf(row.col1, tostring(rank))
+  if rank <= 3 then
+    local c = RANK_COLORS[rank]
+    ColorLabel(row.col1, c[1], c[2], c[3])
+  else
+    ColorLabel(row.col1, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+  end
+  local band = ApplyEmblem(row, rating, rank)
+  return band
+end
+
+local function ClampOffset(offset, total, visible)
+  local maxOff = total - visible
+  if maxOff < 0 then
+    maxOff = 0
+  end
+  if offset < 0 then
+    offset = 0
+  end
+  if offset > maxOff then
+    offset = maxOff
+  end
+  return offset
+end
+
+local function LatestDuelLine()
+  local recent = ns.GetRecentDuels and ns.GetRecentDuels(1) or {}
+  local duel = recent[1]
+  if not duel then
+    return "Latest duel: none yet."
+  end
+  return "Latest duel: " .. tostring(duel.winner or "?") .. " defeated " .. tostring(duel.loser or "?") .. ", " .. ns.FormatTimeAgo(duel.serverTime)
+end
+
+local function FillLadderRows(rows, list, offset, visible)
+  for i = 1, #rows do
+    local row = rows[i]
+    local data = list[offset + i]
+    if data and i <= visible then
+      row.alt = ((offset + i) % 2) == 0
+      row.selected = false
+      PaintRow(row, false)
+      local rank = data.rank or (offset + i)
+      local rating = data.rating or 1000
+      local band = PlaceRank(row, rank, rating)
+      local r, g, b = ClassRGB(data.classFile)
+      ColorLabel(row.col2, r, g, b)
+      SetTextIf(row.col2, tostring(data.name))
+      SetTextIf(row.col3, tostring(data.wins or 0))
+      SetTextIf(row.col4, tostring(data.losses or 0))
+      SetTextIf(row.col5, tostring(rating))
+      row.tipText = tostring(data.name) .. "  " .. tostring(band and band.name or "") .. "  " .. tostring(data.wins or 0) .. "-" .. tostring(data.losses or 0) .. "  rating " .. tostring(rating)
+      row:Show()
+    else
+      ClearRow(row, 5)
+    end
+  end
+end
+
+local function FillRecentRows(rows, recent, offset, visible)
+  for i = 1, #rows do
+    local row = rows[i]
+    local duel = recent[offset + i]
+    if duel and i <= visible then
+      row.alt = ((offset + i) % 2) == 0
+      row.selected = false
+      PaintRow(row, false)
+      local mark, sr, sg, sb, tip = StatusBadge(duel)
+      SetTextIf(row.col1, mark)
+      ColorLabel(row.col1, sr, sg, sb)
+      local wr, wg, wb = ClassRGB(ns.GetClass and ns.GetClass(duel.winner))
+      local lr, lg, lb = ClassRGB(ns.GetClass and ns.GetClass(duel.loser))
+      ColorLabel(row.col2, wr, wg, wb)
+      ColorLabel(row.col4, lr, lg, lb)
+      SetTextIf(row.col2, tostring(duel.winner or ""))
+      SetTextIf(row.col3, "vs")
+      ColorLabel(row.col3, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+      SetTextIf(row.col4, tostring(duel.loser or ""))
+      SetTextIf(row.col5, ns.FormatTimeAgo(duel.serverTime))
+      local text, r, g, b = DeltaText(duel)
+      SetTextIf(row.col6, text)
+      ColorLabel(row.col6, r, g, b)
+      row.tipText = tip
+      row:Show()
+    else
+      ClearRow(row, 6)
+    end
+  end
+end
+
+local function ShowPublicLadder(frame)
+  frame.ladderPanel:Show()
+  frame.recentPanel:Hide()
+  frame.ladderTitle:Show()
+  frame.ladderTitle:SetText("")
+  frame.recentTitle:Hide()
+  if frame.ladderHeader then
+    frame.ladderHeader:Show()
+  end
+  frame.ratedText:Hide()
+
+  local list = ns.GetPublicLadder and ns.GetPublicLadder() or {}
+  local visible = LADDER_MAX_ROWS
+  frame.ladderOffset = ClampOffset(frame.ladderOffset or 0, #list, visible)
+  UpdateGutter(frame.ladderGutter, frame.ladderOffset, #list, visible)
+
+  if #list == 0 then
+    SetTextIf(frame.emptyText, "No ladder results yet. A counted level-60 duel will appear here.")
+    frame.emptyText:Show()
+  else
+    frame.emptyText:Hide()
+  end
+  FillLadderRows(frame.ladderRows, list, frame.ladderOffset or 0, visible)
+
+  SetTextIf(frame.infoTitle, "LATEST")
+  SetTextIf(frame.infoBody, LatestDuelLine())
+  frame.infoCard:Show()
+  frame.ladderPrimary:Show()
+  frame.ladderPrimary:SetText("Open Rated")
+end
+
+local function ShowRecentTab(frame)
+  frame.ladderPanel:Hide()
+  frame.recentPanel:Show()
+  frame.ladderTitle:Hide()
+  frame.recentTitle:Show()
+  if frame.recentHeader then
+    frame.recentHeader:Show()
+  end
+  frame.ratedText:Hide()
+  frame.ladderPrimary:Hide()
+
+  local recent = ns.GetRecentDuels and ns.GetRecentDuels(20) or {}
+  local visible = RECENT_MAX_ROWS
+  frame.recentOffset = ClampOffset(frame.recentOffset or 0, #recent, visible)
+  UpdateGutter(frame.recentGutter, frame.recentOffset, #recent, visible)
+
+  if #recent == 0 then
+    SetTextIf(frame.recentEmpty, "No recent duels yet.")
+    frame.recentEmpty:Show()
+  else
+    frame.recentEmpty:Hide()
+  end
+  FillRecentRows(frame.recentRows, recent, frame.recentOffset or 0, visible)
+
+  SetTextIf(frame.infoTitle, "LATEST")
+  SetTextIf(frame.infoBody, LatestDuelLine())
+  frame.infoCard:Show()
+end
+
+local function HideLadderWidgets(frame)
+  if frame.ladderPanel then
+    frame.ladderPanel:Hide()
+  end
+  if frame.recentPanel then
+    frame.recentPanel:Hide()
+  end
+  frame.ladderTitle:Hide()
+  frame.recentTitle:Hide()
+  if frame.ladderGutter then
+    frame.ladderGutter:Hide()
+  end
+  if frame.recentGutter then
+    frame.recentGutter:Hide()
+  end
+  frame.emptyText:Hide()
+  if frame.recentEmpty then
+    frame.recentEmpty:Hide()
+  end
+  if frame.ladderPrimary then
+    frame.ladderPrimary:Hide()
+  end
+  for i = 1, LADDER_MAX_ROWS do
+    ClearRow(frame.ladderRows[i], 5)
+  end
+  for i = 1, RECENT_MAX_ROWS do
+    ClearRow(frame.recentRows[i], 6)
+  end
+end
+
+local function HideRatedWidgets(frame)
+  if frame.ratedPanel then
+    frame.ratedPanel:Hide()
+  end
+end
+
+local function RatedStatusText(duel)
+  local status = duel and duel.status or "unconfirmed"
+  if status == "confirmed" then
+    return "ok", 0.35, 0.86, 0.45
+  end
+  if status == "disputed" then
+    return "disputed", 0.95, 0.40, 0.28
+  end
+  if status == "capped" then
+    return "capped", 0.90, 0.75, 0.25
+  end
+  return "open", 0.90, 0.80, 0.40
+end
+
+local function StatusDotColor(name)
+  if ns.GetActiveMatchFor and ns.GetActiveMatchFor(name) then
+    return C_ACCENT[1], C_ACCENT[2], C_ACCENT[3]
+  end
+  if ns.IsOnRatedList and ns.IsOnRatedList(name) then
+    return 0.35, 0.86, 0.45
+  end
+  return 0.45, 0.45, 0.50
+end
+
+local function ShowRatedTabContents(frame)
+  HideLadderWidgets(frame)
+  if frame.ratedText then
+    frame.ratedText:Hide()
+  end
+  if not frame.ratedPanel then
+    return
+  end
+  frame.ratedPanel:Show()
+  frame.infoCard:Hide()
+
+  if frame.statusStrip then
+    SetTextIf(frame.statusStrip, ns.GetRatedStatusStrip and ns.GetRatedStatusStrip() or "Rated list")
+  end
+
+  local label = "Sign up"
+  if ns.GetRatedUiState then
+    label = select(2, ns.GetRatedUiState()) or label
+  end
+  if frame.primaryButton then
+    frame.primaryButton:SetText(label or "Sign up")
+  end
+
+  local me = ns.FullUnitName and ns.FullUnitName("player")
+  local match = ns.GetMyMatch and ns.GetMyMatch() or nil
+  if frame.matchPanel then
+    if match then
+      local opponent = match.a
+      if opponent == me then
+        opponent = match.b
+      end
+      local rating = ns.GetRatedRating and ns.GetRatedRating(opponent) or 1000
+      local signup = ns.GetRatedSignup and ns.GetRatedSignup(opponent)
+      if signup and signup.ratedRating then
+        rating = signup.ratedRating
+      end
+      local live = match.status or "pending"
+      if match.reportStatus then
+        live = live .. " / " .. match.reportStatus
+      end
+      local band = ApplyEmblem(frame.matchPanel, rating, nil)
+      SetTextIf(frame.matchTitle, "MY MATCH")
+      SetTextIf(frame.matchBody, tostring(opponent) .. "   " .. tostring(band and band.name or "") .. "   rated " .. tostring(rating) .. "   " .. tostring(live))
+      SetTextIf(frame.matchHint, "Find them and duel")
+      frame.matchPanel.tipText = tostring(opponent) .. "  " .. tostring(band and band.name or "") .. "  rated " .. tostring(rating)
+    else
+      HideEmblem(frame.matchPanel)
+      SetTextIf(frame.matchTitle, "MY MATCH")
+      SetTextIf(frame.matchBody, "No opponent yet.")
+      SetTextIf(frame.matchHint, "")
+      frame.matchPanel.tipText = nil
+    end
+    frame.matchPanel:Show()
+  end
+
+  local selected = ns.GetRatedSelection and ns.GetRatedSelection() or nil
+  local list = ns.GetRatedSignupList and ns.GetRatedSignupList() or {}
+  if #list == 0 then
+    SetTextIf(frame.ratedEmpty, "No rated sign-ups yet.")
+    frame.ratedEmpty:Show()
+  else
+    frame.ratedEmpty:Hide()
+  end
+  for i = 1, SIGNUP_ROWS do
+    local row = frame.signupRows[i]
+    local data = list[i]
+    if data then
+      row.alt = (i % 2) == 0
+      row.selected = selected and data.name == selected
+      PaintRow(row, row.selected)
+      if row.dot then
+        local dr, dg, db = StatusDotColor(data.name)
+        SetSolid(row.dot, dr, dg, db, 1)
+      end
+      local r, g, b = ClassRGB(data.classFile)
+      ColorLabel(row.col1, r, g, b)
+      SetTextIf(row.col1, tostring(data.name))
+      SetTextIf(row.col2, "Lv " .. tostring(data.level or 60) .. "   rated " .. tostring(data.ratedRating or 1000) .. "   " .. ns.FormatTimeAgo(data.signedAt))
+      row.playerName = data.name
+      row.tipText = tostring(data.name) .. "  rated " .. tostring(data.ratedRating or 1000)
+      row:Show()
+    else
+      ClearRow(row, 2)
+    end
+  end
+
+  local ladder = ns.GetRatedLadder and ns.GetRatedLadder() or {}
+  if #ladder == 0 and frame.ratedLadderEmpty then
+    SetTextIf(frame.ratedLadderEmpty, "No rated results yet.")
+    frame.ratedLadderEmpty:Show()
+  elseif frame.ratedLadderEmpty then
+    frame.ratedLadderEmpty:Hide()
+  end
+  FillLadderRows(frame.ratedLadderRows, ladder, 0, RATED_LADDER_ROWS)
+
+  local recent = ns.GetRatedRecent and ns.GetRatedRecent(20) or {}
+  if #recent == 0 and frame.ratedRecentEmpty then
+    SetTextIf(frame.ratedRecentEmpty, "No rated results yet.")
+    frame.ratedRecentEmpty:Show()
+  elseif frame.ratedRecentEmpty then
+    frame.ratedRecentEmpty:Hide()
+  end
+  for i = 1, RATED_RECENT_ROWS do
+    local row = frame.ratedRecentRows[i]
+    local duel = recent[i]
+    if duel then
+      row.alt = (i % 2) == 0
+      PaintRow(row, false)
+      local wr, wg, wb = ClassRGB(ns.GetClass and ns.GetClass(duel.winner))
+      local lr, lg, lb = ClassRGB(ns.GetClass and ns.GetClass(duel.loser))
+      ColorLabel(row.col1, wr, wg, wb)
+      ColorLabel(row.col3, lr, lg, lb)
+      SetTextIf(row.col1, tostring(duel.winner or ""))
+      SetTextIf(row.col2, "vs")
+      SetTextIf(row.col3, tostring(duel.loser or ""))
+      local text, r, g, b = RatedStatusText(duel)
+      SetTextIf(row.col4, text)
+      ColorLabel(row.col4, r, g, b)
+      row:Show()
+    else
+      ClearRow(row, 4)
+    end
+  end
+end
+
+local function RefreshHeader(frame)
+  local header = frame.header
+  if not header then
+    return
+  end
+  SetTextIf(header.pill.label, ZoneOrSeason())
+  if currentTab == "rated" then
+    SetTextIf(header.title, "Rated")
+    local list = ns.GetRatedSignupList and ns.GetRatedSignupList() or {}
+    SetTextIf(header.sub, tostring(#list) .. " signed up today")
+  elseif currentTab == "recent" then
+    SetTextIf(header.title, "Recent")
+    local recent = ns.GetRecentDuels and ns.GetRecentDuels(20) or {}
+    SetTextIf(header.sub, tostring(#recent) .. " recent duels")
+  else
+    SetTextIf(header.title, "Public Ladder")
+    local list = ns.GetPublicLadder and ns.GetPublicLadder() or {}
+    SetTextIf(header.sub, tostring(#list) .. " duelists ranked")
+  end
+  if ns.TEST_SEASON then
+    SetTextIf(frame.seasonText, "Test season: ratings will reset at release")
+    frame.seasonText:Hide()
+    SetTextIf(header.sub, (header.sub:GetText() or "") .. "  ·  ratings reset at release")
+  else
+    SetTextIf(frame.seasonText, "")
+    frame.seasonText:Hide()
+  end
+  SetTextIf(header.pillA.label, tostring(DuelsToday()) .. " duels today")
+  SetTextIf(header.pillB.label, NextRoundText())
+end
+
+function ns.RefreshUI()
+  local frame = ns.mainFrame
+  if not frame or refreshing then
+    return
+  end
+  refreshing = true
+
+  HighlightTabs(frame)
+  RefreshHeader(frame)
+
+  if currentTab == "rated" then
+    ShowRatedTabContents(frame)
+  elseif currentTab == "recent" then
+    HideRatedWidgets(frame)
+    ShowRecentTab(frame)
+  else
+    HideRatedWidgets(frame)
+    ShowPublicLadder(frame)
+  end
+
+  refreshing = false
+end
+
+function ns.ShowRatedTab()
+  local frame = ns.InitUI()
+  currentTab = "rated"
+  ApplySavedScale(frame)
+  RestoreWindowPosition(frame)
+  ns.RefreshUI()
+  frame:Show()
+end
+
+local function SelectTab(tabName)
+  currentTab = tabName
+  ns.RefreshUI()
+end
+
+local function PlaceMinimapButton(button, angle)
+  local rad = math.rad(angle or 45)
+  local x = math.cos(rad) * 80
+  local y = math.sin(rad) * 80
+  button:ClearAllPoints()
+  button:SetPoint("CENTER", Minimap, "CENTER", x, y)
+end
+
+local function InitMinimapButton()
+  if ns.minimapButton or not Minimap then
+    return
+  end
+
+  local button = CreateFrame("Button", "DuelBookMinimapButton", Minimap)
+  button:SetWidth(32)
+  button:SetHeight(32)
+  button._layoutW = 32
+  button._layoutH = 32
+  button:SetFrameStrata("MEDIUM")
+  button:EnableMouse(true)
+  button:RegisterForDrag("LeftButton")
+  button:SetMovable(true)
+  PaintFrame(button, C_PANEL[1], C_PANEL[2], C_PANEL[3], 1)
+
+  local icon = button:CreateTexture(nil, "ARTWORK")
+  icon:SetWidth(18)
+  icon:SetHeight(18)
+  icon:SetPoint("CENTER", button, "CENTER", 0, 0)
+  PaintFirst(icon, {
+    "Interface\\Icons\\Ability_DualWield",
+    "Interface\\Icons\\INV_Sword_04",
+  }, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+
+  button:SetScript("OnClick", function()
+    if ns.RunQueuedWhoFromClick then
+      ns.RunQueuedWhoFromClick()
+    end
+    ns.ToggleMainWindow()
+  end)
+  button:SetScript("OnEnter", function(self)
+    ShowTip(self, "DuelBook")
+  end)
+  button:SetScript("OnLeave", HideTip)
+
+  button:SetScript("OnDragStart", function(self)
+    self:SetScript("OnUpdate", function()
+      local mx, my = Minimap:GetCenter()
+      local px, py = GetCursorPosition()
+      local scale = Minimap:GetEffectiveScale()
+      px = px / scale
+      py = py / scale
+      local angle = math.deg(math.atan2(py - my, px - mx))
+      if ns.db and ns.db.settings then
+        ns.db.settings.minimapAngle = angle
+      end
+      PlaceMinimapButton(self, angle)
+    end)
+  end)
+  button:SetScript("OnDragStop", function(self)
+    self:SetScript("OnUpdate", nil)
+  end)
+
+  local angle = 45
+  if ns.db and ns.db.settings and ns.db.settings.minimapAngle then
+    angle = ns.db.settings.minimapAngle
+  end
+  PlaceMinimapButton(button, angle)
+  ns.minimapButton = button
+end
+
+local function BindWheel(target, frame, which)
+  if not target or not target.EnableMouseWheel then
+    return
+  end
+  target:EnableMouseWheel(true)
+  target:SetScript("OnMouseWheel", function(_, delta)
+    local lane = which
+    if lane == "auto" then
+      lane = currentTab == "recent" and "recent" or "ladder"
+    end
+    if lane == "ladder" then
+      frame.ladderOffset = (frame.ladderOffset or 0) - delta
+    elseif lane == "recent" then
+      frame.recentOffset = (frame.recentOffset or 0) - delta
+    end
+    ns.RefreshUI()
+  end)
+end
+
+local function AttachEmblem(host, x)
+  if not host or not host.CreateTexture then
+    return
+  end
+  host.glow = host:CreateTexture(nil, "BACKGROUND")
+  host.glow:SetWidth(20)
+  host.glow:SetHeight(20)
+  host.glow:SetPoint("LEFT", host, "LEFT", x - 2, 0)
+  SetSolid(host.glow, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.95)
+  host.glow:Hide()
+  host.fallback = host:CreateTexture(nil, "ARTWORK")
+  host.fallback:SetWidth(12)
+  host.fallback:SetHeight(12)
+  host.fallback:SetPoint("LEFT", host, "LEFT", x + 2, 0)
+  SetSolid(host.fallback, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+  host.fallback:Hide()
+  host.fallbackInner = host:CreateTexture(nil, "OVERLAY")
+  host.fallbackInner:SetWidth(6)
+  host.fallbackInner:SetHeight(6)
+  host.fallbackInner:SetPoint("CENTER", host.fallback, "CENTER", 0, 0)
+  SetSolid(host.fallbackInner, 0.08, 0.06, 0.04, 1)
+  host.fallbackInner:Hide()
+  host.emblem = host:CreateTexture(nil, "OVERLAY")
+  host.emblem:SetWidth(16)
+  host.emblem:SetHeight(16)
+  host.emblem:SetPoint("LEFT", host, "LEFT", x, 0)
+  host.emblem:Hide()
+end
+
+local function MakeLadderRow(parent)
+  local row = MakeRow(parent, CONTENT_W, ROW_H)
+  AttachEmblem(row, COL_EMBLEM_X)
+  row.col1 = MakeLabel(row, Font("cell"), 12)
+  row.col1:SetPoint("LEFT", row, "LEFT", COL_RANK_X, 0)
+  if row.col1.SetWidth then
+    row.col1:SetWidth(COL_RANK_W)
+  end
+  row.col2 = MakeLabel(row, Font("cell"), 12)
+  row.col2:SetPoint("LEFT", row, "LEFT", COL_NAME_X, 0)
+  if row.col2.SetWidth then
+    row.col2:SetWidth(COL_NAME_W)
+  end
+  row.col3 = MakeLabel(row, Font("cell"), 12)
+  row.col3:SetPoint("LEFT", row, "LEFT", COL_W_X, 0)
+  if row.col3.SetWidth then
+    row.col3:SetWidth(COL_W_W)
+  end
+  Justify(row.col3, "RIGHT")
+  row.col4 = MakeLabel(row, Font("cell"), 12)
+  row.col4:SetPoint("LEFT", row, "LEFT", COL_L_X, 0)
+  if row.col4.SetWidth then
+    row.col4:SetWidth(COL_L_W)
+  end
+  Justify(row.col4, "RIGHT")
+  row.col5 = MakeLabel(row, Font("cell"), 12)
+  row.col5:SetPoint("LEFT", row, "LEFT", COL_RATING_X, 0)
+  if row.col5.SetWidth then
+    row.col5:SetWidth(COL_RATING_W)
+  end
+  Justify(row.col5, "RIGHT")
+  ColorLabel(row.col3, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+  ColorLabel(row.col4, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+  ColorLabel(row.col5, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+  return row
+end
+
+local function MakeRecentRow(parent)
+  local row = MakeRow(parent, CONTENT_W, ROW_H)
+  row.col1 = MakeLabel(row, Font("small"), 11)
+  row.col1:SetPoint("LEFT", row, "LEFT", COL_STATUS_X, 0)
+  if row.col1.SetWidth then
+    row.col1:SetWidth(COL_STATUS_W)
+  end
+  Justify(row.col1, "CENTER")
+  row.col2 = MakeLabel(row, Font("cell"), 12)
+  row.col2:SetPoint("LEFT", row, "LEFT", COL_WIN_X, 0)
+  if row.col2.SetWidth then
+    row.col2:SetWidth(COL_WIN_W)
+  end
+  row.col3 = MakeLabel(row, Font("muted"), 11)
+  row.col3:SetPoint("LEFT", row, "LEFT", COL_VS_X, 0)
+  if row.col3.SetWidth then
+    row.col3:SetWidth(COL_VS_W)
+  end
+  Justify(row.col3, "CENTER")
+  row.col4 = MakeLabel(row, Font("cell"), 12)
+  row.col4:SetPoint("LEFT", row, "LEFT", COL_LOSE_X, 0)
+  if row.col4.SetWidth then
+    row.col4:SetWidth(COL_LOSE_W)
+  end
+  row.col5 = MakeLabel(row, Font("muted"), 11)
+  row.col5:SetPoint("LEFT", row, "LEFT", COL_TIME_X, 0)
+  if row.col5.SetWidth then
+    row.col5:SetWidth(COL_TIME_W)
+  end
+  Justify(row.col5, "RIGHT")
+  row.col6 = MakeLabel(row, Font("cell"), 12)
+  row.col6:SetPoint("LEFT", row, "LEFT", COL_DELTA_X, 0)
+  if row.col6.SetWidth then
+    row.col6:SetWidth(COL_DELTA_W)
+  end
+  Justify(row.col6, "RIGHT")
+  return row
+end
+
+function ns.InitUI()
+  if uiReady and ns.mainFrame then
+    InitMinimapButton()
+    ApplySavedScale(ns.mainFrame)
+    return ns.mainFrame
+  end
+
+  local frame = CreateSafeFrame("Frame", FRAME_NAME, UIParent, nil)
+  frame:SetWidth(L.WINDOW_W)
+  frame:SetHeight(L.WINDOW_H)
+  frame._layoutW = L.WINDOW_W
+  frame._layoutH = L.WINDOW_H
+  RestoreWindowPosition(frame)
+  frame:SetFrameStrata("DIALOG")
+  frame:EnableMouse(true)
+  frame:SetMovable(true)
+  frame:RegisterForDrag("LeftButton")
+  frame:SetScript("OnDragStart", function(self)
+    self:StartMoving()
+  end)
+  frame:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    SaveWindowPosition(self)
+  end)
+  frame:SetScript("OnMouseDown", function()
+    if ns.RunQueuedWhoFromClick then
+      ns.RunQueuedWhoFromClick()
+    end
+  end)
+  frame:Hide()
+  PaintFrame(frame)
+  ApplySavedScale(frame)
+
+  if type(UISpecialFrames) ~= "table" then
+    UISpecialFrames = {}
+  end
+  local alreadyListed = false
+  for i = 1, #UISpecialFrames do
+    if UISpecialFrames[i] == FRAME_NAME then
+      alreadyListed = true
+    end
+  end
+  if not alreadyListed then
+    table.insert(UISpecialFrames, FRAME_NAME)
+  end
+
+  frame.header = MakeHeader(frame)
+  frame.title = frame.header.title
+  frame.banner = frame.header
+
+  -- seasonText stays on the frame so older checks can still read the test-season line.
+  frame.seasonText = MakeLabel(frame, Font("muted"), 11)
+  frame.seasonText:SetPoint("TOPLEFT", frame.header.sub, "BOTTOMLEFT", 0, -2)
+  frame.seasonText:SetText("Test season: ratings will reset at release")
+  frame.seasonText:Hide()
+
+  frame.settingsButton = MakeIconButton(frame, {
+    "Interface\\Buttons\\UI-OptionsButton",
+    "Interface\\Icons\\INV_Misc_Gear_01",
+    "Interface\\GossipFrame\\BinderGossipIcon",
+  }, "Window scale: /duelbook scale 0.7 to 1.3")
+  frame.settingsButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(L.PAD + 28), -L.PAD)
+  frame.settingsButton:SetScript("OnClick", function()
+    local scale = ns.db and ns.db.settings and ns.db.settings.windowScale or 1
+    ns.Print("DuelBook scale is " .. tostring(scale) .. ". Use /duelbook scale 0.7 to 1.3.")
+  end)
+
+  frame.closeButton = MakeIconButton(frame, {}, "Close")
+  if frame.closeButton.icon then
+    frame.closeButton.icon:Hide()
+  end
+  frame.closeButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -L.PAD, -L.PAD)
+  frame.closeButton:SetScript("OnClick", function()
+    frame:Hide()
+  end)
+  if frame.closeButton.label then
+    frame.closeButton.label:SetText("X")
+  else
+    frame.closeButton.xLabel = MakeLabel(frame.closeButton, Font("small"), 12)
+    frame.closeButton.xLabel:SetPoint("CENTER", frame.closeButton, "CENTER", 0, 0)
+    frame.closeButton.xLabel:SetText("X")
+    ColorLabel(frame.closeButton.xLabel, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
+  end
+
+  local contentTop = -(L.PAD + L.TOP_H + L.TITLE_H + L.SUB_H + L.PILL_H + 28)
+  local bottomStack = L.NAV_H + L.PAD + L.PRIMARY_H + 8 + L.INFO_H + 8
+
+  frame.ladderPanel = CreateFrame("Frame", nil, frame)
+  frame.ladderPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X, contentTop)
+  frame.ladderPanel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(L.PAD + L.GUTTER_W + 4), bottomStack)
+
+  frame.ladderTitle = MakeLabel(frame, Font("header"), 12)
+  frame.ladderTitle:SetPoint("TOPLEFT", frame.ladderPanel, "TOPLEFT", 0, 0)
+  frame.ladderTitle:SetText("Public Ladder")
+  frame.ladderTitle:Hide()
+
+  frame.ladderHeader = MakeColumnHeaders(frame.ladderPanel, {
+    { text = "#", x = L.COL_RANK_X, w = COL_RANK_W, align = "LEFT" },
+    { text = "Name", x = L.COL_NAME_X, w = COL_NAME_W, align = "LEFT" },
+    { text = "W", x = L.COL_W_X, w = COL_W_W, align = "RIGHT" },
+    { text = "L", x = L.COL_L_X, w = COL_L_W, align = "RIGHT" },
+    { text = "Rating", x = L.COL_RATING_X, w = COL_RATING_W, align = "RIGHT" },
+  })
+  frame.ladderHeader:SetPoint("TOPLEFT", frame.ladderPanel, "TOPLEFT", 0, 0)
+
+  frame.ladderRows = {}
+  for i = 1, L.LADDER_MAX_ROWS do
+    local row = MakeLadderRow(frame.ladderPanel)
+    row:SetPoint("TOPLEFT", frame.ladderPanel, "TOPLEFT", 0, -(L.SECTION_H + 4) - ((i - 1) * (L.ROW_H + 2)))
+    frame.ladderRows[i] = row
+  end
+
+  frame.ladderGutter = MakeScrollGutter(frame, "DuelBookLadderGutter")
+  frame.ladderGutter:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X + L.CONTENT_W + 4, contentTop - L.SECTION_H - 4)
+  frame.ladderGutter:SetHeight(L.LADDER_MAX_ROWS * (L.ROW_H + 2))
+  frame.ladderGutter._layoutH = L.LADDER_MAX_ROWS * (L.ROW_H + 2)
+  frame.scroll = frame.ladderGutter
+  BindWheel(frame.ladderPanel, frame, "ladder")
+  BindWheel(frame, frame, "auto")
+
+  frame.emptyText = MakeLabel(frame.ladderPanel, Font("muted"), 12)
+  frame.emptyText:SetPoint("TOPLEFT", frame.ladderPanel, "TOPLEFT", 4, -(L.SECTION_H + 8))
+  frame.emptyText:Hide()
+
+  frame.recentPanel = CreateFrame("Frame", nil, frame)
+  frame.recentPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X, contentTop)
+  frame.recentPanel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(L.PAD + L.GUTTER_W + 4), bottomStack)
+  frame.recentPanel:Hide()
+
+  frame.recentTitle = MakeLabel(frame, Font("header"), 12)
+  frame.recentTitle:SetPoint("TOPLEFT", frame.recentPanel, "TOPLEFT", 0, 0)
+  frame.recentTitle:SetText("Recent Duels")
+  frame.recentTitle:Hide()
+
+  frame.recentHeader = MakeColumnHeaders(frame.recentPanel, {
+    { text = "", x = L.COL_STATUS_X, w = COL_STATUS_W, align = "LEFT" },
+    { text = "Winner", x = L.COL_WIN_X, w = COL_WIN_W, align = "LEFT" },
+    { text = "", x = L.COL_VS_X, w = COL_VS_W, align = "CENTER" },
+    { text = "Loser", x = L.COL_LOSE_X, w = COL_LOSE_W, align = "LEFT" },
+    { text = "When", x = L.COL_TIME_X, w = COL_TIME_W, align = "RIGHT" },
+    { text = "+/-", x = L.COL_DELTA_X, w = COL_DELTA_W, align = "RIGHT" },
+  })
+  frame.recentHeader:SetPoint("TOPLEFT", frame.recentPanel, "TOPLEFT", 0, 0)
+
+  frame.recentRows = {}
+  for i = 1, L.RECENT_MAX_ROWS do
+    local row = MakeRecentRow(frame.recentPanel)
+    row:SetPoint("TOPLEFT", frame.recentPanel, "TOPLEFT", 0, -(L.SECTION_H + 4) - ((i - 1) * (L.ROW_H + 2)))
+    frame.recentRows[i] = row
+  end
+
+  frame.recentGutter = MakeScrollGutter(frame, "DuelBookRecentGutter")
+  frame.recentGutter:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X + L.CONTENT_W + 4, contentTop - L.SECTION_H - 4)
+  frame.recentGutter:SetHeight(L.RECENT_MAX_ROWS * (L.ROW_H + 2))
+  frame.recentGutter._layoutH = L.RECENT_MAX_ROWS * (L.ROW_H + 2)
+  frame.recentScroll = frame.recentGutter
+  BindWheel(frame.recentPanel, frame, "recent")
+
+  frame.recentEmpty = MakeLabel(frame.recentPanel, Font("muted"), 12)
+  frame.recentEmpty:SetPoint("TOPLEFT", frame.recentPanel, "TOPLEFT", 4, -(L.SECTION_H + 8))
+  frame.recentEmpty:Hide()
+
+  frame.infoCard = MakePanel(frame, L.C_CARD[1], L.C_CARD[2], L.C_CARD[3], 1)
+  frame.infoCard:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.NAV_H + L.PAD + L.PRIMARY_H + 8)
+  frame.infoCard:SetWidth(L.WINDOW_W - (L.PAD * 2))
+  frame.infoCard:SetHeight(L.INFO_H)
+  frame.infoCard._layoutW = L.WINDOW_W - (L.PAD * 2)
+  frame.infoCard._layoutH = L.INFO_H
+  MakeBorder(frame.infoCard)
+  frame.infoTitle = MakeLabel(frame.infoCard, Font("small"), 11)
+  frame.infoTitle:SetPoint("TOPLEFT", frame.infoCard, "TOPLEFT", 12, -8)
+  frame.infoTitle:SetText("LATEST")
+  ColorLabel(frame.infoTitle, L.C_ACCENT[1], L.C_ACCENT[2], L.C_ACCENT[3])
+  frame.infoBody = MakeLabel(frame.infoCard, Font("cell"), 12)
+  frame.infoBody:SetPoint("TOPLEFT", frame.infoCard, "TOPLEFT", 12, -26)
+  if frame.infoBody.SetWidth then
+    frame.infoBody:SetWidth(L.WINDOW_W - (L.PAD * 2) - 24)
+  end
+  frame.infoBody:SetText("Latest duel: none yet.")
+  ColorLabel(frame.infoBody, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
+
+  frame.ladderPrimary = MakeButton(frame, "Open Rated", L.WINDOW_W - (L.PAD * 2), L.PRIMARY_H, true)
+  frame.ladderPrimary:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", L.PAD, L.NAV_H + L.PAD)
+  frame.ladderPrimary:SetScript("OnClick", function()
+    SelectTab("rated")
+  end)
+
+  frame.ratedText = MakeLabel(frame, Font("header"), 13)
+  frame.ratedText:SetPoint("CENTER", frame, "CENTER", 0, 10)
+  frame.ratedText:SetText("")
+  frame.ratedText:Hide()
+
+  frame.ratedPanel = MakePanel(frame, L.C_PANEL[1], L.C_PANEL[2], L.C_PANEL[3], 0)
+  frame.ratedPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.PAD, contentTop)
+  frame.ratedPanel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -L.PAD, L.NAV_H + 8)
+  frame.ratedPanel:Hide()
+
+  frame.statusStrip = MakeLabel(frame.ratedPanel, Font("muted"), 11)
+  frame.statusStrip:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, 0)
+  if frame.statusStrip.SetWidth then
+    frame.statusStrip:SetWidth(L.CONTENT_W + L.GUTTER_W)
+  end
+  frame.statusStrip:SetText("Not signed up")
+  ColorLabel(frame.statusStrip, L.C_MUTED[1], L.C_MUTED[2], L.C_MUTED[3])
+  frame.ratedStatus = frame.statusStrip
+
+  frame.primaryButton = MakeButton(frame.ratedPanel, "Sign up", L.WINDOW_W - (L.PAD * 2), L.PRIMARY_H, true)
+  frame.primaryButton:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, -18)
+  frame.primaryButton:SetScript("OnClick", function()
+    if ns.RatedPrimaryAction then
+      ns.SafeHandler("rated primary", ns.RatedPrimaryAction)
+    elseif ns.RatedSignup then
+      ns.SafeHandler("signup click", ns.RatedSignup)
+    end
+  end)
+  frame.signupButton = frame.primaryButton
+
+  frame.withdrawButton = MakeButton(frame.ratedPanel, "Withdraw", 88, 22)
+  frame.withdrawButton:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, -60)
+  frame.withdrawButton:SetScript("OnClick", function()
+    if ns.RatedWithdraw then
+      ns.SafeHandler("withdraw click", ns.RatedWithdraw)
+    end
+  end)
+
+  frame.challengeButton = MakeButton(frame.ratedPanel, "Challenge", 88, 22)
+  frame.challengeButton:SetPoint("LEFT", frame.withdrawButton, "RIGHT", 8, 0)
+  frame.challengeButton:SetScript("OnClick", function()
+    if ns.RatedChallengeSelected then
+      ns.SafeHandler("challenge click", ns.RatedChallengeSelected)
+    end
+  end)
+
+  frame.cancelMatchButton = MakeButton(frame.ratedPanel, "No duel happened", 130, 22)
+  frame.cancelMatchButton:SetPoint("LEFT", frame.challengeButton, "RIGHT", 8, 0)
+  frame.cancelMatchButton:SetScript("OnClick", function()
+    if ns.CancelMyMatch then
+      ns.SafeHandler("match cancel", ns.CancelMyMatch)
+    end
+  end)
+
+  frame.matchPanel = MakePanel(frame.ratedPanel, L.C_CARD[1], L.C_CARD[2], L.C_CARD[3], 1)
+  frame.matchPanel:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, -90)
+  frame.matchPanel:SetWidth(L.WINDOW_W - (L.PAD * 2))
+  frame.matchPanel:SetHeight(44)
+  frame.matchPanel._layoutW = L.WINDOW_W - (L.PAD * 2)
+  frame.matchPanel._layoutH = 44
+  MakeBorder(frame.matchPanel)
+  frame.matchTitle = MakeLabel(frame.matchPanel, Font("small"), 11)
+  frame.matchTitle:SetPoint("TOPLEFT", frame.matchPanel, "TOPLEFT", 10, -6)
+  frame.matchTitle:SetText("MY MATCH")
+  ColorLabel(frame.matchTitle, L.C_ACCENT[1], L.C_ACCENT[2], L.C_ACCENT[3])
+  frame.matchBody = MakeLabel(frame.matchPanel, Font("cell"), 12)
+  frame.matchBody:SetPoint("TOPLEFT", frame.matchPanel, "TOPLEFT", 10, -22)
+  frame.matchBody:SetText("No opponent yet.")
+  ColorLabel(frame.matchBody, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
+  frame.matchHint = MakeLabel(frame.matchPanel, Font("muted"), 11)
+  frame.matchHint:SetPoint("TOPRIGHT", frame.matchPanel, "TOPRIGHT", -10, -6)
+  frame.matchHint:SetText("")
+  ColorLabel(frame.matchHint, L.C_MUTED[1], L.C_MUTED[2], L.C_MUTED[3])
+  AttachEmblem(frame.matchPanel, 10)
+  if frame.matchPanel.glow then
+    frame.matchPanel.glow:SetPoint("LEFT", frame.matchPanel, "LEFT", 8, -6)
+  end
+  if frame.matchPanel.emblem then
+    frame.matchPanel.emblem:SetPoint("LEFT", frame.matchPanel, "LEFT", 10, -6)
+  end
+  frame.matchTitle:SetPoint("TOPLEFT", frame.matchPanel, "TOPLEFT", 32, -6)
+  frame.matchBody:SetPoint("TOPLEFT", frame.matchPanel, "TOPLEFT", 32, -22)
+  frame.matchPanel:EnableMouse(true)
+  frame.matchPanel:SetScript("OnEnter", function(self)
+    if self.tipText then
+      ShowTip(self, self.tipText)
+    end
+  end)
+  frame.matchPanel:SetScript("OnLeave", HideTip)
+
+  frame.signupHeader = MakeColumnHeaders(frame.ratedPanel, {
+    { text = "Sign-up list", x = 4, w = 200, align = "LEFT" },
+  })
+  frame.signupHeader:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, -142)
+  frame.signupTitle = frame.signupHeader.labels[1]
+
+  frame.ratedEmpty = MakeLabel(frame.ratedPanel, Font("muted"), 12)
+  frame.ratedEmpty:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 4, -162)
+  frame.ratedEmpty:Hide()
+
+  frame.signupRows = {}
+  for i = 1, L.SIGNUP_ROWS do
+    local row = MakeRow(frame.ratedPanel, L.WINDOW_W - (L.PAD * 2), L.CARD_H)
+    row:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, -160 - ((i - 1) * (L.CARD_H + 4)))
+    if row.CreateTexture then
+      row.dot = row:CreateTexture(nil, "ARTWORK")
+      row.dot:SetWidth(8)
+      row.dot:SetHeight(8)
+      row.dot:SetPoint("LEFT", row, "LEFT", 8, 6)
+      SetSolid(row.dot, 0.35, 0.86, 0.45, 1)
+    end
+    row.col1 = MakeLabel(row, Font("header"), 12)
+    row.col1:SetPoint("TOPLEFT", row, "TOPLEFT", 22, -4)
+    if row.col1.SetWidth then
+      row.col1:SetWidth(280)
+    end
+    ColorLabel(row.col1, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
+    row.col2 = MakeLabel(row, Font("muted"), 11)
+    row.col2:SetPoint("TOPLEFT", row, "TOPLEFT", 22, -18)
+    if row.col2.SetWidth then
+      row.col2:SetWidth(300)
+    end
+    ColorLabel(row.col2, L.C_MUTED[1], L.C_MUTED[2], L.C_MUTED[3])
+    row:SetScript("OnMouseDown", function(self)
+      if self.playerName and ns.SetRatedSelection then
+        ns.SetRatedSelection(self.playerName)
+        ns.RefreshUI()
+      end
+    end)
+    frame.signupRows[i] = row
+  end
+
+  local ratedLadderTop = -160 - (L.SIGNUP_ROWS * (L.CARD_H + 4)) - 8
+  frame.ratedLadderTitle = MakeLabel(frame.ratedPanel, Font("header"), 12)
+  frame.ratedLadderTitle:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, ratedLadderTop)
+  frame.ratedLadderTitle:SetText("Rated leaderboard")
+  ColorLabel(frame.ratedLadderTitle, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
+
+  frame.ratedLadderHeader = MakeColumnHeaders(frame.ratedPanel, {
+    { text = "#", x = L.COL_RANK_X, w = COL_RANK_W, align = "LEFT" },
+    { text = "Name", x = L.COL_NAME_X, w = COL_NAME_W, align = "LEFT" },
+    { text = "W", x = L.COL_W_X, w = COL_W_W, align = "RIGHT" },
+    { text = "L", x = L.COL_L_X, w = COL_L_W, align = "RIGHT" },
+    { text = "Rating", x = L.COL_RATING_X, w = COL_RATING_W, align = "RIGHT" },
+  })
+  frame.ratedLadderHeader:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, ratedLadderTop - 16)
+
+  frame.ratedLadderEmpty = MakeLabel(frame.ratedPanel, Font("muted"), 12)
+  frame.ratedLadderEmpty:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 4, ratedLadderTop - 36)
+  frame.ratedLadderEmpty:Hide()
+
+  frame.ratedLadderRows = {}
+  for i = 1, L.RATED_LADDER_ROWS do
+    local row = MakeLadderRow(frame.ratedPanel)
+    row:SetWidth(L.WINDOW_W - (L.PAD * 2))
+    row:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, ratedLadderTop - 34 - ((i - 1) * (L.ROW_H + 2)))
+    frame.ratedLadderRows[i] = row
+  end
+
+  local ratedRecentTop = ratedLadderTop - 34 - (L.RATED_LADDER_ROWS * (L.ROW_H + 2)) - 8
+  frame.ratedRecentTitle = MakeLabel(frame.ratedPanel, Font("header"), 12)
+  frame.ratedRecentTitle:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, ratedRecentTop)
+  frame.ratedRecentTitle:SetText("Rated recent")
+  ColorLabel(frame.ratedRecentTitle, L.C_TEXT[1], L.C_TEXT[2], L.C_TEXT[3])
+
+  frame.ratedRecentEmpty = MakeLabel(frame.ratedPanel, Font("muted"), 12)
+  frame.ratedRecentEmpty:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 4, ratedRecentTop - 20)
+  frame.ratedRecentEmpty:Hide()
+
+  frame.ratedRecentRows = {}
+  for i = 1, L.RATED_RECENT_ROWS do
+    local row = MakeRow(frame.ratedPanel, L.WINDOW_W - (L.PAD * 2), L.ROW_H)
+    row:SetPoint("TOPLEFT", frame.ratedPanel, "TOPLEFT", 0, ratedRecentTop - 18 - ((i - 1) * (L.ROW_H + 2)))
+    row.col1 = MakeLabel(row, Font("cell"), 12)
+    row.col1:SetPoint("LEFT", row, "LEFT", 6, 0)
+    if row.col1.SetWidth then
+      row.col1:SetWidth(150)
+    end
+    row.col2 = MakeLabel(row, Font("muted"), 11)
+    row.col2:SetPoint("LEFT", row, "LEFT", 158, 0)
+    if row.col2.SetWidth then
+      row.col2:SetWidth(22)
+    end
+    row.col3 = MakeLabel(row, Font("cell"), 12)
+    row.col3:SetPoint("LEFT", row, "LEFT", 184, 0)
+    if row.col3.SetWidth then
+      row.col3:SetWidth(150)
+    end
+    row.col4 = MakeLabel(row, Font("small"), 11)
+    row.col4:SetPoint("LEFT", row, "LEFT", 340, 0)
+    if row.col4.SetWidth then
+      row.col4:SetWidth(80)
+    end
+    Justify(row.col4, "RIGHT")
+    frame.ratedRecentRows[i] = row
+  end
+
+  frame.navBar = MakePanel(frame, L.C_NAV[1], L.C_NAV[2], L.C_NAV[3], 1)
+  frame.navBar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
+  frame.navBar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+  frame.navBar:SetHeight(L.NAV_H)
+  frame.navBar._layoutH = L.NAV_H
+
+  local tabW = math.floor((L.WINDOW_W - 8) / 3)
+  frame.tabLadder = MakeTab(frame.navBar, "Ladder", {
+    "Interface\\Icons\\Achievement_Arena_2v2_7",
+    "Interface\\Icons\\Ability_DualWield",
+    "Interface\\Icons\\INV_Sword_04",
+  }, tabW)
+  frame.tabLadder:SetPoint("BOTTOMLEFT", frame.navBar, "BOTTOMLEFT", 4, 4)
+  frame.tabLadder:SetScript("OnClick", function()
+    SelectTab("ladder")
+  end)
+
+  frame.tabRated = MakeTab(frame.navBar, "Rated", {
+    "Interface\\Icons\\Achievement_Arena_3v3_5",
+    "Interface\\Icons\\INV_Misc_Trophy_01",
+    "Interface\\Icons\\INV_Jewelry_Talisman_06",
+  }, tabW)
+  frame.tabRated:SetPoint("LEFT", frame.tabLadder, "RIGHT", 0, 0)
+  frame.tabRated:SetScript("OnClick", function()
+    SelectTab("rated")
+  end)
+
+  frame.tabRecent = MakeTab(frame.navBar, "Recent", {
+    "Interface\\Icons\\INV_Misc_Note_01",
+    "Interface\\Icons\\INV_Scroll_03",
+    "Interface\\Icons\\INV_Misc_Book_09",
+  }, tabW)
+  frame.tabRecent:SetPoint("LEFT", frame.tabRated, "RIGHT", 0, 0)
+  frame.tabRecent:SetScript("OnClick", function()
+    SelectTab("recent")
+  end)
+
+  ProbeRankBadges(frame)
+
+  frame.liveElapsed = 0
+  frame:SetScript("OnUpdate", function(self, elapsed)
+    if not self.IsShown or not self:IsShown() then
+      return
+    end
+    self.liveElapsed = (self.liveElapsed or 0) + (elapsed or 0)
+    if self.liveElapsed < L.LIVE_INTERVAL then
+      return
+    end
+    self.liveElapsed = 0
+    ns.RefreshUI()
+  end)
+
+  ns.mainFrame = frame
+  uiReady = true
+  InitMinimapButton()
+  InitChallengePopup()
+  ns.RefreshUI()
+  return frame
+end
+
+InitChallengePopup = function()
+  if ns.challengePopup then
+    return ns.challengePopup
+  end
+  local popup = CreateSafeFrame("Frame", POPUP_NAME, UIParent, nil)
+  popup:SetWidth(300)
+  popup:SetHeight(128)
+  popup._layoutW = 300
+  popup._layoutH = 128
+  popup:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+  popup:SetFrameStrata("FULLSCREEN_DIALOG")
+  popup:EnableMouse(true)
+  popup:Hide()
+  PaintFrame(popup)
+
+  popup.title = MakeLabel(popup, Font("header"), 13)
+  popup.title:SetPoint("TOP", popup, "TOP", 0, -16)
+  Justify(popup.title, "CENTER")
+  popup.title:SetText("Rated challenge")
+  ColorLabel(popup.title, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+
+  popup.body = MakeLabel(popup, Font("cell"), 12)
+  popup.body:SetPoint("TOP", popup.title, "BOTTOM", 0, -10)
+  if popup.body.SetWidth then
+    popup.body:SetWidth(260)
+  end
+  Justify(popup.body, "CENTER")
+  popup.body:SetText("")
+
+  popup.accept = MakeButton(popup, "Accept", 100, 26, true)
+  popup.accept:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", 28, 16)
+  popup.accept:SetScript("OnClick", function()
+    if ns.AcceptRatedChallenge then
+      ns.SafeHandler("challenge accept", ns.AcceptRatedChallenge)
+    end
+  end)
+
+  popup.decline = MakeButton(popup, "Decline", 100, 26)
+  popup.decline:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -28, 16)
+  popup.decline:SetScript("OnClick", function()
+    if ns.DeclineRatedChallenge then
+      ns.SafeHandler("challenge decline", ns.DeclineRatedChallenge)
+    end
+  end)
+
+  ns.challengePopup = popup
+  return popup
+end
+
+function ns.ShowChallengePopup(fromName, rating, challengeId)
+  local popup = ns.challengePopup or InitChallengePopup()
+  pendingPopupId = challengeId
+  popup.body:SetText(tostring(fromName) .. " (rated " .. tostring(rating or 1000) .. ") challenged you.")
+  popup:Show()
+end
+
+function ns.HideChallengePopup()
+  pendingPopupId = nil
+  if ns.challengePopup then
+    ns.challengePopup:Hide()
+  end
+end
+
+function ns.GetPendingChallengePopupId()
+  return pendingPopupId
+end
+
+function ns.ShowRatedReady(opponent, rating)
+  ns.Print("Ready: " .. tostring(opponent) .. " rated " .. tostring(rating or 1000) .. ". Start the in-game duel.")
+end
+
+function ns.RatedPrimaryAction()
+  local state = "signup"
+  if ns.GetRatedUiState then
+    state = ns.GetRatedUiState()
+  end
+  if state == "signup" then
+    if ns.RatedSignup then
+      return ns.RatedSignup()
+    end
+    return false
+  end
+  if state == "report" then
+    if ns.ResendRatedReport then
+      return ns.ResendRatedReport()
+    end
+    return false
+  end
+  if state == "found" then
+    local match = ns.GetMyMatch and ns.GetMyMatch()
+    if match then
+      local me = ns.FullUnitName and ns.FullUnitName("player")
+      local opponent = match.a
+      if opponent == me then
+        opponent = match.b
+      end
+      ns.Print("Find " .. tostring(opponent) .. " and duel.")
+    end
+    return true
+  end
+  ns.Print("Waiting for the next matchmaking round.")
+  return true
+end
+
+if type(BINDING_HEADER_DUELBOOK) ~= "string" then
+  BINDING_HEADER_DUELBOOK = "DuelBook"
+end
+if type(BINDING_NAME_DUELBOOK_TOGGLE) ~= "string" then
+  BINDING_NAME_DUELBOOK_TOGGLE = "Toggle DuelBook window"
+end
+function DuelBook_Toggle()
+  if ns.ToggleMainWindow then
+    ns.ToggleMainWindow()
+  end
+end
+
+function ns.ToggleMainWindow()
+  local frame = ns.InitUI()
+  ApplySavedScale(frame)
+  if frame:IsShown() then
+    frame:Hide()
+  else
+    RestoreWindowPosition(frame)
+    ns.RefreshUI()
+    frame:Show()
+  end
+end
+
+ns._uiAddonName = addonName

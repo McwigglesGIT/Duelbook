@@ -6,6 +6,7 @@
 -- Step 5: window scale, share on/off, and start the sharing code.
 -- Step 6: event log, rated sign-up, challenges, and rated Elo.
 -- Step 7: automatic matchmaking, match acks, and the 0.6.0 window polish.
+-- Step 7b: 0.6.1 visual redesign of the main window.
 --
 -- This file does not move gold or open a trade window.
 
@@ -15,8 +16,8 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.6.0"
-ns.VERSION = "0.6.0"
+ns.ADDON_VERSION = "0.6.1"
+ns.VERSION = "0.6.1"
 ns.SCHEMA_VERSION = 5
 ns.EVENT_LOG_MAX = 200
 ns.REQUIRED_LEVEL = 60
