@@ -63,6 +63,7 @@ read_globals = {
   "SendChatMessage",
   "Minimap",
   "GetCursorPosition",
+  "IsMouseButtonDown",
   "PlaySound",
   "FlashClientIcon",
   "seterrorhandler",
@@ -199,6 +200,7 @@ files["tools/test_step9.lua"] = {
     "GetGuildInfo",
     "Minimap",
     "GetCursorPosition",
+    "IsMouseButtonDown",
   },
 }
 

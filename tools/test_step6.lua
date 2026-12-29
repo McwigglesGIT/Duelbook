@@ -99,7 +99,11 @@ local function NewRegion()
   function r:GetTexture() return self.texture end
   function r:SetColorTexture(cr, cg, cb, ca) self.color = { cr, cg, cb, ca } end
   function r:SetVertexColor() end
-  function r:SetFont() end
+  function r:SetFont(fontFile, height, flags)
+    if flags == nil then
+      error("bad argument #3 to 'SetFont' (Usage: local success = self:SetFont(fontFile, height, flags))")
+    end
+  end
   function r:SetFontObject() end
   function r:SetJustifyH() end
   function r:SetText(t) self.text = t end
@@ -178,7 +182,7 @@ ns.FEATURE_RANKED = true
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.2", ns.VERSION == "0.7.2" and ns.ADDON_VERSION == "0.7.2")
+check("version is 0.7.4", ns.VERSION == "0.7.4" and ns.ADDON_VERSION == "0.7.4")
 check("schema is 9", DuelBookDB.schemaVersion == 9)
 check("event log table exists", type(DuelBookDB.eventLog) == "table")
 check("ratedElo.alpha exists", type(DuelBookDB.ratedElo.alpha) == "table")
@@ -490,11 +494,11 @@ check("event log command runs", true)
 SlashCmdList["DUELBOOK"]("debug")
 local sawVersion = false
 for i = 1, #printed do
-  if string.find(printed[i], "Version: 0.7.2", 1, true) then
+  if string.find(printed[i], "Version: 0.7.4", 1, true) then
     sawVersion = true
   end
 end
-check("debug prints version 0.7.2", sawVersion)
+check("debug prints version 0.7.4", sawVersion)
 
 -- resettest clears rated alpha too.
 SlashCmdList["DUELBOOK"]("resettest confirm")

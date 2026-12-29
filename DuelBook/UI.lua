@@ -274,7 +274,7 @@ local function MakeLabel(parent, fontObject, size)
   if fontObject and label.SetFontObject then
     label:SetFontObject(fontObject)
   elseif label.SetFont then
-    label:SetFont("Fonts\\FRIZQT__.TTF", size or 12)
+    label:SetFont("Fonts\\FRIZQT__.TTF", size or 12, "")
   end
   if label.SetJustifyH then
     label:SetJustifyH("LEFT")
@@ -2869,7 +2869,7 @@ function ns.InitUI()
     frame.updateBox:SetAutoFocus(false)
   end
   if frame.updateBox.SetFont then
-    frame.updateBox:SetFont("Fonts\\FRIZQT__.TTF", 11)
+    frame.updateBox:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
   end
   if frame.updateBox.SetText then
     frame.updateBox:SetText("https://github.com/McwigglesGIT/Duelbook")

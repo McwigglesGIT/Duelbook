@@ -75,7 +75,11 @@ local function NewRegion()
   function r:GetTexture() return self.texture end
   function r:SetColorTexture() end
   function r:SetVertexColor() end
-  function r:SetFont() end
+  function r:SetFont(fontFile, height, flags)
+    if flags == nil then
+      error("bad argument #3 to 'SetFont' (Usage: local success = self:SetFont(fontFile, height, flags))")
+    end
+  end
   function r:SetFontObject() end
   function r:SetJustifyH() end
   function r:SetText(t) self.text = t end
@@ -132,7 +136,12 @@ Minimap = {
   GetCenter = function() return 100, 100 end,
   GetEffectiveScale = function() return 1 end,
 }
-function GetCursorPosition() return 180, 100 end
+local cursorX, cursorY = 180, 100
+local leftDown = false
+function GetCursorPosition() return cursorX, cursorY end
+function IsMouseButtonDown(button)
+  return button == "LeftButton" and leftDown
+end
 
 local ns = {}
 local function loadAddonFile(path)
@@ -158,7 +167,7 @@ DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.2", ns.VERSION == "0.7.2" and ns.ADDON_VERSION == "0.7.2")
+check("version is 0.7.4", ns.VERSION == "0.7.4" and ns.ADDON_VERSION == "0.7.4")
 check("open rated queue defaults off", ns.RATED_OPEN_QUEUE == false)
 check("ranked tab still exists", ns.mainFrame.tabRated ~= nil and ns.mainFrame.tabRated:GetText() == "Ranked")
 check("leagues tab exists", ns.mainFrame.tabLeagues ~= nil)
@@ -261,17 +270,17 @@ ns.HandleSharePayload(oldAnnounce, "Asha Brightvale")
 check("peer without version is ignored", ns.newerVersion == nil)
 
 local newHello = ns.EncodeAnnounce("Borin Stonehelm", 60, "WARRIOR")
-check("hello includes addon version", string.find(newHello, "0.7.2", 1, true) ~= nil, newHello)
-ns.HandleSharePayload("DB5|1|A|Cora Windlane|60|PRIEST|0.7.3", "Cora Windlane")
-check("newer peer sets the available version", ns.newerVersion == "0.7.3")
+check("hello includes addon version", string.find(newHello, "0.7.4", 1, true) ~= nil, newHello)
+ns.HandleSharePayload("DB5|1|A|Cora Windlane|60|PRIEST|0.7.5", "Cora Windlane")
+check("newer peer sets the available version", ns.newerVersion == "0.7.5")
 local sawNewer = false
 for i = 1, #DuelBookDB.notifications do
-  if DuelBookDB.notifications[i].text == "A newer DuelBook (0.7.3) is available." then
+  if DuelBookDB.notifications[i].text == "A newer DuelBook (0.7.5) is available." then
     sawNewer = true
   end
 end
 check("newer version notifies once", sawNewer)
-ns.HandleSharePayload("DB5|1|A|Dara Oakenshield|60|MAGE|0.7.4", "Dara Oakenshield")
+ns.HandleSharePayload("DB5|1|A|Dara Oakenshield|60|MAGE|0.7.6", "Dara Oakenshield")
 local newerCount = 0
 for i = 1, #DuelBookDB.notifications do
   if string.find(DuelBookDB.notifications[i].text or "", "A newer DuelBook", 1, true) then
@@ -280,7 +289,7 @@ for i = 1, #DuelBookDB.notifications do
 end
 check("newer version notice stays once per session", newerCount == 1)
 ns.HandleSharePayload("DB5|1|A|Eda Moss|60|MAGE|9.0.0", "Eda Moss")
-check("absurd version does not replace the notice", ns.newerVersion == "0.7.4")
+check("absurd version does not replace the notice", ns.newerVersion == "0.7.6")
 
 check("minimap button exists", ns.minimapButton ~= nil)
 check("minimap default angle is 225", DuelBookDB.settings.minimap.angle == 225)
@@ -288,6 +297,24 @@ SlashCmdList["DUELBOOK"]("minimap")
 check("slash minimap hides the button", DuelBookDB.settings.minimap.hide == true)
 SlashCmdList["DUELBOOK"]("minimap")
 check("slash minimap shows the button again", DuelBookDB.settings.minimap.hide == false)
+
+local button = ns.minimapButton
+leftDown = true
+cursorX, cursorY = 180, 100
+button.scripts.OnDragStart(button)
+local drag = button.scripts.OnUpdate
+drag(button)
+local movedAngle = DuelBookDB.settings.minimap.angle
+check("drag moves the button while the mouse is down", type(movedAngle) == "number" and movedAngle ~= 225, tostring(movedAngle))
+leftDown = false
+cursorX, cursorY = 100, 180
+drag(button)
+check("drag stops when the mouse is up", button.scripts.OnUpdate == nil and button.isDragging == false)
+check("drag stop leaves the angle where the mouse was released", DuelBookDB.settings.minimap.angle == movedAngle)
+DuelBookDB.settings.minimap.angle = 10
+DuelBookDB.settings.minimap.hide = true
+SlashCmdList["DUELBOOK"]("minimap reset")
+check("minimap reset restores angle 225", DuelBookDB.settings.minimap.angle == 225 and DuelBookDB.settings.minimap.hide == false)
 
 print("")
 print(tostring(passed) .. " passed, " .. tostring(failed) .. " failed")

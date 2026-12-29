@@ -159,7 +159,7 @@ function ns.InitMinimapButton()
     button.noteDot:Hide()
     button.noteCount = button:CreateFontString(nil, "OVERLAY")
     if button.noteCount.SetFont then
-      button.noteCount:SetFont("Fonts\\FRIZQT__.TTF", 9)
+      button.noteCount:SetFont("Fonts\\FRIZQT__.TTF", 9, "")
     end
     button.noteCount:SetPoint("CENTER", button.noteDot, "CENTER", 0, 0)
     if button.noteCount.SetText then
@@ -186,31 +186,57 @@ function ns.InitMinimapButton()
   button:SetScript("OnEnter", ShowButtonTip)
   button:SetScript("OnLeave", HideButtonTip)
 
-  button:SetScript("OnDragStart", function(self)
-    self:SetScript("OnUpdate", function()
-      if not Minimap or not Minimap.GetCenter or type(GetCursorPosition) ~= "function" then
-        return
-      end
-      local mx, my = Minimap:GetCenter()
-      local px, py = GetCursorPosition()
-      local scale = 1
-      if Minimap.GetEffectiveScale then
-        scale = Minimap:GetEffectiveScale() or 1
-      end
-      if scale == 0 then
-        scale = 1
-      end
-      px = px / scale
-      py = py / scale
-      local angle = math.deg(math.atan2(py - my, px - mx))
-      MinimapSettings().angle = angle
-      ns.db.settings.minimapAngle = angle
-      PlaceButton(self, angle)
-    end)
-  end)
-  button:SetScript("OnDragStop", function(self)
+  -- Dragging: only moves while the left button is physically held down.
+  -- If the client ever misses OnDragStop (for example when a click opens the
+  -- main window), the OnUpdate stops itself instead of chasing the cursor.
+  local function StopDrag(self)
+    self.isDragging = false
     self:SetScript("OnUpdate", nil)
+  end
+  local function DragUpdate(self)
+    if type(IsMouseButtonDown) == "function" and not IsMouseButtonDown("LeftButton") then
+      StopDrag(self)
+      return
+    end
+    if not Minimap or not Minimap.GetCenter or type(GetCursorPosition) ~= "function" then
+      return
+    end
+    local mx, my = Minimap:GetCenter()
+    local px, py = GetCursorPosition()
+    if type(mx) ~= "number" or type(my) ~= "number" or type(px) ~= "number" or type(py) ~= "number" then
+      return
+    end
+    local scale = 1
+    if Minimap.GetEffectiveScale then
+      scale = Minimap:GetEffectiveScale() or 1
+    end
+    if scale == 0 then
+      scale = 1
+    end
+    px = px / scale
+    py = py / scale
+    local dx, dy = px - mx, py - my
+    -- Ignore tiny wobbles from a normal click.
+    if (dx * dx + dy * dy) < 1 then
+      return
+    end
+    local atan2 = math.atan2 or function(y, x) return math.atan(y, x) end
+    local angle = math.deg(atan2(dy, dx))
+    if angle ~= angle then
+      return
+    end
+    MinimapSettings().angle = angle
+    ns.db.settings.minimapAngle = angle
+    PlaceButton(self, angle)
+  end
+  button:SetScript("OnDragStart", function(self)
+    self.isDragging = true
+    HideButtonTip()
+    self:SetScript("OnUpdate", DragUpdate)
   end)
+  button:SetScript("OnDragStop", StopDrag)
+  button:SetScript("OnMouseUp", StopDrag)
+  button:SetScript("OnHide", StopDrag)
 
   PlaceButton(button, MinimapSettings().angle)
   ns.minimapButton = button
@@ -231,9 +257,31 @@ function ns.RefreshMinimapButton()
   if ns.MinimapHidden() then
     button:Hide()
   else
-    PlaceButton(button, MinimapSettings().angle)
+    if not button.isDragging then
+      local angle = MinimapSettings().angle
+      if type(angle) ~= "number" or angle ~= angle then
+        angle = 225
+        MinimapSettings().angle = angle
+      end
+      PlaceButton(button, angle)
+    end
     button:Show()
   end
+end
+
+-- Put the button back at its default spot (bottom-left of the minimap).
+function ns.ResetMinimapButton()
+  local settings = MinimapSettings()
+  settings.angle = 225
+  settings.hide = false
+  ns.db.settings.minimapAngle = 225
+  ns.db.settings.minimapShown = true
+  if ns.minimapButton then
+    ns.minimapButton.isDragging = false
+    ns.minimapButton:SetScript("OnUpdate", nil)
+  end
+  ns.RefreshMinimapButton()
+  ns.Print("Minimap button moved back to its default spot.")
 end
 
 ns._minimapAddonName = addonName

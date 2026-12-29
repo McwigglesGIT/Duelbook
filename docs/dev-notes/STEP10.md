@@ -2,6 +2,10 @@
 
 The owner installed 0.7.1 and asked for public ladders below level 60, a full Alliance look beside the Horde look, and a 1500 Elo scale.
 
+## 0.7.3 hotfix
+
+0.7.3 passes `""` as the third argument to every `SetFont` call. This client requires the flags string. 0.7.2 threw `UI.lua:2872: bad argument #3 to 'SetFont'` while building the window, so `/duelbook show` did nothing. Version is `0.7.3`.
+
 ## Version
 
 - `ns.VERSION = "0.7.2"`

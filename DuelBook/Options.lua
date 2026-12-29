@@ -63,7 +63,7 @@ local function Label(parent, text, size)
   if label.SetFontObject and GameFontNormal then
     label:SetFontObject(GameFontNormal)
   elseif label.SetFont then
-    label:SetFont("Fonts\\FRIZQT__.TTF", size or 12)
+    label:SetFont("Fonts\\FRIZQT__.TTF", size or 12, "")
   end
   if label.SetText then
     label:SetText(text or "")
@@ -259,7 +259,7 @@ local function MakeEdit(parent, w, h)
   if edit.SetFontObject and GameFontHighlightSmall then
     edit:SetFontObject(GameFontHighlightSmall)
   elseif edit.SetFont then
-    edit:SetFont("Fonts\\FRIZQT__.TTF", 12)
+    edit:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
   end
   if edit.SetTextInsets then
     edit:SetTextInsets(6, 6, 4, 4)

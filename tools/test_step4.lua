@@ -106,7 +106,11 @@ local function NewRegion()
   function r:SetWidth(w) self.width = w end
   function r:SetHeight(h) self.height = h end
   function r:SetTexture() end
-  function r:SetFont() end
+  function r:SetFont(fontFile, height, flags)
+    if flags == nil then
+      error("bad argument #3 to 'SetFont' (Usage: local success = self:SetFont(fontFile, height, flags))")
+    end
+  end
   function r:SetFontObject() end
   function r:SetJustifyH() end
   function r:SetText(t) self.text = t end

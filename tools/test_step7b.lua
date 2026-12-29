@@ -90,7 +90,11 @@ local function NewRegion()
   function r:SetColorTexture(cr, cg, cb, ca) self.color = { cr, cg, cb, ca } end
   function r:SetVertexColor() end
   function r:SetRotation() end
-  function r:SetFont() end
+  function r:SetFont(fontFile, height, flags)
+    if flags == nil then
+      error("bad argument #3 to 'SetFont' (Usage: local success = self:SetFont(fontFile, height, flags))")
+    end
+  end
   function r:SetFontObject() end
   function r:SetJustifyH() end
   function r:SetText(t) self.text = t end
@@ -168,7 +172,7 @@ DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.2", ns.VERSION == "0.7.2" and ns.ADDON_VERSION == "0.7.2")
+check("version is 0.7.4", ns.VERSION == "0.7.4" and ns.ADDON_VERSION == "0.7.4")
 check("schema is 9", DuelBookDB.schemaVersion == 9)
 check("test season stays on", ns.TEST_SEASON == true)
 

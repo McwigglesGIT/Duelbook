@@ -4,6 +4,22 @@ All notable changes to DuelBook are listed here. The format follows [Keep a Chan
 
 DuelBook is in an alpha test season. Ratings shown now reset at the full release.
 
+## [0.7.4] - 2026-12-29
+
+### Fixed
+
+- The minimap button drag stops when the left mouse button is released, including when a click misses `OnDragStop`.
+
+### Added
+
+- `/duelbook minimap reset` puts the minimap button back at angle 225.
+
+## [0.7.3] - 2026-12-29
+
+### Fixed
+
+- Every `SetFont` call now passes the flags string this client requires. 0.7.2 threw `UI.lua:2872: bad argument #3 to 'SetFont'` while building the window, so `/duelbook show` did nothing.
+
 ## [0.7.2] - 2026-12-29
 
 ### Added

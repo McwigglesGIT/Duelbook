@@ -12,7 +12,7 @@ Level-bracket public duel tracker for World of Warcraft: Forever.
 
 DuelBook records nearby same-bracket duels and keeps an all-time public Elo ladder for each level bracket. Ranked Weekly and Leagues are coming soon. Data stays on the player's computer and is shared peer-to-peer with other DuelBook users.
 
-Current version: **0.7.2**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
+Current version: **0.7.4**. See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ## Features
 
@@ -63,6 +63,7 @@ From this repository, the drop-in folder is `DuelBook/` at the top level. The `M
 | `/duelbook rated` | Ranked Weekly is coming soon |
 | `/duelbook notifications` | Open the Notifications tab |
 | `/duelbook minimap` | Show or hide the minimap button |
+| `/duelbook minimap reset` | Put the minimap button back at its default angle |
 | `/duelbook signup` | Ranked Weekly is coming soon |
 | `/duelbook withdraw` | Ranked Weekly is coming soon |
 | `/duelbook match` | Ranked Weekly is coming soon |
@@ -137,7 +138,7 @@ While `TEST_SEASON` is true in `Core.lua`, real captured public duels update the
 - No trade or gold handling. No wagering. Ratings are never tied to gold.
 - No donation prompts in game.
 - Written for Lua 5.1. Newer or optional game APIs are guarded.
-- Checked with luacheck and the offline Lua 5.1 tests in `tools/`. From the repo root: `luacheck DuelBook tools` and `lua5.1 tools/test_step10.lua`.
+- Checked with luacheck and the offline Lua 5.1 tests in `tools/`. From the repo root: `luacheck DuelBook tools`, `lua5.1 tools/test_step10.lua`, and `lua5.1 tools/test_setfont.lua`.
 
 ## Reporting bugs
 

@@ -10,6 +10,8 @@
 -- Step 8: options window, bug capture, and 0.7.0.
 -- Step 9: 0.7.1 layout cleanup, notifications, and the closed rated queue.
 -- Step 10: 0.7.2 public level brackets, faction themes, and Elo tuning. Rated stays level 60.
+-- 0.7.4 hotfix: minimap button drag stops when the mouse is released, plus /duelbook minimap reset.
+-- 0.7.3: SetFont passes the flags string this client requires.
 --
 -- This file does not move gold or open a trade window.
 
@@ -19,8 +21,8 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.7.2"
-ns.VERSION = "0.7.2"
+ns.ADDON_VERSION = "0.7.4"
+ns.VERSION = "0.7.4"
 ns.SCHEMA_VERSION = 9
 ns.NOTIFICATION_MAX = 100
 ns.EVENT_LOG_MAX = 200
@@ -904,6 +906,7 @@ local function PrintHelp()
   ns.Print("  /duelbook debug throw  raise a test error while debug is on")
   ns.Print("  /duelbook notifications  open the Notifications tab")
   ns.Print("  /duelbook minimap      show or hide the minimap button")
+  ns.Print("  /duelbook minimap reset  put the minimap button back")
 end
 
 -- Handle /duelbook and its subcommands.
@@ -1068,6 +1071,10 @@ local function OnSlash(msg)
     return
   end
 
+  if command == "minimap" and string.lower(rest or ""):match("^%s*reset%s*$") and ns.ResetMinimapButton then
+    ns.ResetMinimapButton()
+    return
+  end
   if command == "minimap" then
     if ns.ToggleMinimap then
       ns.ToggleMinimap()

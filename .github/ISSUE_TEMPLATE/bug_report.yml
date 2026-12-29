@@ -47,6 +47,8 @@ body:
       label: DuelBook version
       description: Pick the version you were running. /duelbook debug prints it.
       options:
+        - "0.7.4"
+        - "0.7.3"
         - "0.7.2"
         - "0.7.1"
         - "0.7.0"
@@ -65,7 +67,7 @@ body:
     attributes:
       label: Exact DuelBook version (if Other or not sure)
       description: Type the version string if it is not in the list above.
-      placeholder: "0.7.2"
+      placeholder: "0.7.4"
 
   - type: input
     id: client_build

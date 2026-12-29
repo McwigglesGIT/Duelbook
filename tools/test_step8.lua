@@ -104,7 +104,11 @@ local function NewRegion()
   function r:SetVertexColor(cr, cg, cb, ca) self.vertex = { cr, cg, cb, ca } end
   function r:SetGradient() end
   function r:SetGradientAlpha() end
-  function r:SetFont() end
+  function r:SetFont(fontFile, height, flags)
+    if flags == nil then
+      error("bad argument #3 to 'SetFont' (Usage: local success = self:SetFont(fontFile, height, flags))")
+    end
+  end
   function r:SetFontObject() end
   function r:SetJustifyH() end
   function r:SetText(t) self.text = t end
@@ -212,7 +216,7 @@ DuelBookDB = {
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.2", ns.VERSION == "0.7.2" and ns.ADDON_VERSION == "0.7.2")
+check("version is 0.7.4", ns.VERSION == "0.7.4" and ns.ADDON_VERSION == "0.7.4")
 check("schema is 9", DuelBookDB.schemaVersion == 9)
 check("old scale survived migration", DuelBookDB.settings.windowScale == 1.1)
 check("old share choice survived", DuelBookDB.settings.shareEnabled == false)
@@ -265,7 +269,7 @@ end
 check("stored bugs are capped at 50", #DuelBookDB.bugs.list <= 50, tostring(#DuelBookDB.bugs.list))
 
 local report = ns.FormatBugReport("Ladder rows overlapped.")
-check("report includes version", string.find(report, "0.7.2", 1, true) ~= nil)
+check("report includes version", string.find(report, "0.7.4", 1, true) ~= nil)
 check("report includes the paste line", string.find(report, "Paste this at github.com/McwigglesGIT/Duelbook/issues/new", 1, true) ~= nil)
 check("report includes the description", string.find(report, "Ladder rows overlapped.", 1, true) ~= nil)
 check("report includes a captured error heading", string.find(report, "## Captured errors", 1, true) ~= nil)
