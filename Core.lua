@@ -2,6 +2,7 @@
 -- Step 1: start the addon, prepare saved data, and register /duelbook.
 -- Step 2: hand chat, login, and slash commands to the capture code.
 -- Step 3: start ratings and the main window, and add /duelbook show.
+-- Step 4: migrate ratings to publicElo, start level lookup, and add commtest.
 --
 -- This file does not move gold or open a trade window.
 
@@ -11,8 +12,8 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.3.0-step3"
-ns.SCHEMA_VERSION = 1
+ns.ADDON_VERSION = "0.4.0-step4"
+ns.SCHEMA_VERSION = 2
 ns.REQUIRED_LEVEL = 60
 
 -- Test season is on until the full release.
@@ -35,6 +36,10 @@ local DEFAULTS = {
     tipJarEnabled = false,
     -- When true, ignored duels and extra capture details print in chat.
     debug = false,
+    -- Saved window position. Filled in when the player drags the window.
+    window = {},
+    -- Minimap button angle in degrees.
+    minimapAngle = 45,
   },
   -- Counted level-60 duels, oldest first.
   duels = {},
@@ -45,15 +50,31 @@ local DEFAULTS = {
     timeSource = "",
     duelCountAtWrite = 0,
   },
-  -- Real Elo rows. Left empty during the test season.
+  -- Public Elo, split by season so test-season numbers never mix with release numbers.
+  -- publicElo.alpha   = test season (shown now)
+  -- publicElo.release = full release (kept empty until TEST_SEASON is flipped off)
+  publicElo = {
+    alpha = {},
+    release = {},
+  },
+  -- Reserved for a later rated ladder. Not used yet.
+  ratedElo = {
+    alpha = {},
+    release = {},
+  },
+  -- Old step 3 tables are kept after migration so no saved row is thrown away.
   ratings = {},
-  -- Test-season Elo rows. The leaderboard reads this table while TEST_SEASON is true.
   testRatings = {},
-  -- Tracks whether ratings have already been built from saved duel history.
   ratingsMeta = {
     builtFromHistory = false,
     testBuiltFromHistory = false,
   },
+  -- Session levels saved with a timestamp. A saved 60 stays valid.
+  levelCache = {},
+  -- Duels waiting for a missing level.
+  pendingDuels = {},
+  -- Ignored duels and the reason they were ignored.
+  ignoredDuels = {},
   -- Reserved for the later tip module. Left empty on purpose.
   tipWindows = {},
   tipEntries = {},
@@ -157,6 +178,60 @@ function ns.InitDB()
     DuelBookDB.schemaVersion = ns.SCHEMA_VERSION
   end
   ns.db = DuelBookDB
+  ns.MigrateDB()
+end
+
+-- Copy one old ratings table into a publicElo season table.
+-- Existing publicElo rows are left alone.
+local function CopySeasonRatings(src, dest)
+  if type(src) ~= "table" or type(dest) ~= "table" then
+    return
+  end
+  for name, row in pairs(src) do
+    if type(row) == "table" and dest[name] == nil then
+      dest[name] = {
+        name = name,
+        wins = row.wins or 0,
+        losses = row.losses or 0,
+        publicElo = row.publicElo or row.rating or 1000,
+        lastDuelTime = row.lastDuelTime or 0,
+      }
+    end
+  end
+end
+
+-- Bring step 2/3 saved data up to schema 2 without deleting old keys.
+function ns.MigrateDB()
+  if not ns.db then
+    return
+  end
+  if type(ns.db.publicElo) ~= "table" then
+    ns.db.publicElo = { alpha = {}, release = {} }
+  end
+  if type(ns.db.publicElo.alpha) ~= "table" then
+    ns.db.publicElo.alpha = {}
+  end
+  if type(ns.db.publicElo.release) ~= "table" then
+    ns.db.publicElo.release = {}
+  end
+  if type(ns.db.ratedElo) ~= "table" then
+    ns.db.ratedElo = { alpha = {}, release = {} }
+  end
+  if type(ns.db.ratedElo.alpha) ~= "table" then
+    ns.db.ratedElo.alpha = {}
+  end
+  if type(ns.db.ratedElo.release) ~= "table" then
+    ns.db.ratedElo.release = {}
+  end
+
+  -- Step 3 stored test-season rows in testRatings and left ratings empty.
+  CopySeasonRatings(ns.db.testRatings, ns.db.publicElo.alpha)
+  CopySeasonRatings(ns.db.ratings, ns.db.publicElo.release)
+
+  local version = ns.db.schemaVersion or 1
+  if version < 2 then
+    ns.db.schemaVersion = 2
+  end
 end
 
 -- Write a marker the persistence test can look for after /reload or a relog.
@@ -229,6 +304,8 @@ local function PrintHelp()
   ns.Print("  /duelbook rebuildratings  rebuild ratings from saved real duels")
   ns.Print("  /duelbook resetratings confirm  clear the active ratings only")
   ns.Print("  /duelbook resettest confirm  wipe test-season duels and test ratings")
+  ns.Print("  /duelbook commtest     check addon messages and a custom channel")
+  ns.Print("  /duelbook pending      show duels waiting for a level")
 end
 
 -- Handle /duelbook and its subcommands.
@@ -249,6 +326,9 @@ local function OnSlash(msg)
   if command == "debug" then
     if ns.PrintGlobalChecks then
       ns.PrintGlobalChecks()
+    end
+    if ns.PrintWhoDebug then
+      ns.PrintWhoDebug()
     end
     ns.db.settings.debug = not ns.db.settings.debug
     if ns.db.settings.debug then
@@ -343,6 +423,22 @@ local function OnSlash(msg)
     return
   end
 
+  if command == "commtest" then
+    if ns.StartCommTest then
+      ns.StartCommTest()
+    else
+      ns.Print("The comm test code is not loaded.")
+    end
+    return
+  end
+
+  if command == "pending" then
+    if ns.ListPendingDuels then
+      ns.ListPendingDuels()
+    end
+    return
+  end
+
   ns.Print("Unknown command. Type /duelbook for the list.")
 end
 
@@ -358,11 +454,15 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 
 -- ADDON_LOADED: our saved data is ready. PLAYER_LOGIN: the player is in the world.
-frame:SetScript("OnEvent", function(_, event, arg1)
+frame:SetScript("OnEvent", function(_, event, ...)
+  local arg1 = ...
   if event == "ADDON_LOADED" and arg1 == addonName then
     ns.InitDB()
     if ns.InitRatings then
       ns.InitRatings()
+    end
+    if ns.InitLevels then
+      ns.InitLevels()
     end
     if ns.InitCapture then
       ns.InitCapture()
@@ -370,7 +470,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if ns.InitUI then
       ns.InitUI()
     end
-    -- After /reload, PLAYER_LOGIN may already have fired. Report then too.
+    if ns.InitCommTest then
+      ns.InitCommTest()
+    end
     if type(IsLoggedIn) == "function" and IsLoggedIn() then
       ns.ReportPersistence()
     end
@@ -381,19 +483,32 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if ns.InitRatings then
       ns.InitRatings()
     end
+    if ns.InitLevels then
+      ns.InitLevels()
+    end
     if ns.InitCapture then
       ns.InitCapture()
     end
     if ns.InitUI then
       ns.InitUI()
     end
+    if ns.InitCommTest then
+      ns.InitCommTest()
+    end
     ns.ReportPersistence()
     if ns.RememberVisibleUnits then
       ns.RememberVisibleUnits()
     end
-  elseif ns.HandleCaptureEvent then
-    -- Chat, targeting, and duel events are handled by Capture.lua.
-    ns.HandleCaptureEvent(event, arg1)
+  else
+    if ns.HandleCaptureEvent then
+      ns.HandleCaptureEvent(event, arg1)
+    end
+    if ns.HandleLevelEvent then
+      ns.HandleLevelEvent(event, arg1)
+    end
+    if ns.HandleCommEvent then
+      ns.HandleCommEvent(event, ...)
+    end
   end
 end)
 

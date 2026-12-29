@@ -332,6 +332,9 @@ function ns.RememberUnit(unit)
     seenAt = ns.Now(),
     unit = unit,
   }
+  if ns.SaveLevel then
+    ns.SaveLevel(name, level, unit)
+  end
 
   -- Also remember the first word, but only as a weaker fallback key.
   -- Lookup still prefers the full name.
@@ -421,7 +424,33 @@ function ns.LookupLevel(name)
     end
   end
 
+  -- Saved cache. A stored 60 stays valid because 60 is the level cap.
+  -- A stored level below 60 is not trusted later: that player may have leveled.
+  if ns.GetSavedLevel then
+    local savedLevel, savedHow = ns.GetSavedLevel(name)
+    if savedLevel == ns.REQUIRED_LEVEL then
+      return savedLevel, savedHow
+    end
+  end
+
+  if ns.QueueWhoLookup then
+    ns.QueueWhoLookup(name)
+  end
+
   return nil, "no visible unit matched this name"
+end
+
+-- Store a level learned from /who, then try pending duels again.
+function ns.RememberWhoLevel(name, level)
+  name = ns.NormalizeName(name)
+  if not name or type(level) ~= "number" then
+    return
+  end
+  levelCache[name] = {
+    level = level,
+    seenAt = ns.Now(),
+    unit = "who",
+  }
 end
 
 -- Decide whether a parsed duel may be saved.
@@ -440,8 +469,7 @@ function ns.EvaluateDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
     return false, "could not determine " .. loser .. "'s level (" .. tostring(loserHow) .. ")"
   end
   if winnerLevel ~= ns.REQUIRED_LEVEL or loserLevel ~= ns.REQUIRED_LEVEL then
-    return false, "both players must be level " .. ns.REQUIRED_LEVEL
-      .. " (saw " .. winner .. " " .. winnerLevel .. ", " .. loser .. " " .. loserLevel .. ")"
+    return false, "not level 60"
   end
   if outcome ~= "knockout" and outcome ~= "fled" then
     return false, "unknown outcome type"
@@ -530,6 +558,27 @@ function ns.OnSystemChat(text)
 
   local winnerLevel, winnerHow = ns.LookupLevel(winner)
   local loserLevel, loserHow = ns.LookupLevel(loser)
+
+  -- A known level that is not 60 cannot become valid later. Ignore now.
+  if (winnerLevel and winnerLevel ~= ns.REQUIRED_LEVEL)
+    or (loserLevel and loserLevel ~= ns.REQUIRED_LEVEL) then
+    if ns.RecordIgnoredDuel then
+      ns.RecordIgnoredDuel(winner, loser, outcome, "not level 60")
+    end
+    ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winnerHow, loserHow, false)
+    return
+  end
+
+  -- If a level is still unknown, wait instead of throwing the duel away.
+  if not winnerLevel or not loserLevel then
+    if ns.AddPendingDuel then
+      ns.AddPendingDuel(winner, loser, outcome)
+    else
+      ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winnerHow, loserHow, false)
+    end
+    return
+  end
+
   ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winnerHow, loserHow, false)
 end
 
@@ -607,15 +656,30 @@ end
 
 -- Print ignored duels from this session.
 function ns.ListRecentSkips()
-  if #recentSkips == 0 then
+  local saved = ns.db and ns.db.ignoredDuels or {}
+  if #recentSkips == 0 and #saved == 0 then
     ns.Print("No ignored duels recorded this session.")
     return
   end
-  ns.Print("Ignored duels this session:")
-  for i = 1, #recentSkips do
-    local s = recentSkips[i]
-    ns.Print("  " .. tostring(s.winner) .. " vs " .. tostring(s.loser)
-      .. " [" .. tostring(s.outcome) .. "]: " .. tostring(s.reason))
+  if #recentSkips > 0 then
+    ns.Print("Ignored duels this session:")
+    for i = 1, #recentSkips do
+      local s = recentSkips[i]
+      ns.Print("  " .. tostring(s.winner) .. " vs " .. tostring(s.loser)
+        .. " [" .. tostring(s.outcome) .. "]: " .. tostring(s.reason))
+    end
+  end
+  if #saved > 0 then
+    ns.Print("Saved ignored duels:")
+    local first = #saved - 9
+    if first < 1 then
+      first = 1
+    end
+    for i = first, #saved do
+      local s = saved[i]
+      ns.Print("  " .. tostring(s.winner) .. " vs " .. tostring(s.loser)
+        .. " [" .. tostring(s.outcome) .. "]: " .. tostring(s.reason))
+    end
   end
 end
 

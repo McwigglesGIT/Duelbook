@@ -1,25 +1,24 @@
 -- DuelBook UI.lua
--- Step 3: one movable window with two tabs.
---   Leaderboard: rank, name, wins, losses, rating, highest rating first
---   Recent Duels: last 20 saved duels, newest first
+-- Step 4: one movable window.
+--   Tab "Public Ladder": top 50 by rating, plus the last 20 duels underneath
+--   Tab "Rated": placeholder only
 --
--- Built with CreateFrame and Blizzard fonts. No retail-only APIs.
--- BackdropTemplate and SetBackdrop are used only if the client has them.
+-- 1.12-style CreateFrame code. No C_Timer. No BackdropTemplate.
+-- SetBackdrop is used only if the frame already has that method.
 
 local addonName, ns = ...
 
 local FRAME_NAME = "DuelBookMainFrame"
-local PAGE_SIZE = 8
-local ROW_HEIGHT = 20
+local LADDER_ROWS = 8
+local RECENT_ROWS = 6
+local ROW_HEIGHT = 18
 
-local currentTab = "leaderboard"
-local currentPage = 1
+local currentTab = "ladder"
 local uiReady = false
 
--- Create a frame, and ask for BackdropTemplate only when that mixin exists.
-local function CreateSafeFrame(frameType, name, parent)
-  if BackdropTemplateMixin then
-    local ok, frame = pcall(CreateFrame, frameType, name, parent, "BackdropTemplate")
+local function CreateSafeFrame(frameType, name, parent, template)
+  if template then
+    local ok, frame = pcall(CreateFrame, frameType, name, parent, template)
     if ok and frame then
       return frame
     end
@@ -27,8 +26,6 @@ local function CreateSafeFrame(frameType, name, parent)
   return CreateFrame(frameType, name, parent)
 end
 
--- Paint a simple dialog-style background if the client allows it.
--- If neither SetBackdrop nor BackdropTemplate works, draw plain textures instead.
 local function PaintFrame(frame)
   local painted = false
   if frame.SetBackdrop then
@@ -46,11 +43,9 @@ local function PaintFrame(frame)
     local bg = frame:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(frame)
     bg:SetTexture(0, 0, 0, 0.85)
-    frame.duelBookBg = bg
   end
 end
 
--- Make a font string, using a Blizzard font object when it exists.
 local function MakeLabel(parent, fontObject, size)
   local label = parent:CreateFontString(nil, "OVERLAY")
   if fontObject and label.SetFontObject then
@@ -64,8 +59,6 @@ local function MakeLabel(parent, fontObject, size)
   return label
 end
 
--- Make a button. UIPanelButtonTemplate is old and widely available; if it
--- fails, a plain Button is used instead.
 local function MakeButton(parent, text, width, height)
   local button
   local ok, created = pcall(CreateFrame, "Button", nil, parent, "UIPanelButtonTemplate")
@@ -82,36 +75,67 @@ local function MakeButton(parent, text, width, height)
   return button
 end
 
--- How many pages are needed for `count` rows.
-local function PageCount(count)
-  if count <= 0 then
-    return 1
+-- "3m ago" style text. Falls back to the clock time if needed.
+function ns.FormatTimeAgo(stamp)
+  if type(stamp) ~= "number" or stamp <= 0 then
+    return ""
   end
-  return math.ceil(count / PAGE_SIZE)
+  local now = ns.Now()
+  local diff = now - stamp
+  if diff < 0 then
+    diff = 0
+  end
+  if diff < 60 then
+    return tostring(diff) .. "s ago"
+  end
+  if diff < 3600 then
+    return tostring(math.floor(diff / 60)) .. "m ago"
+  end
+  if diff < 86400 then
+    return tostring(math.floor(diff / 3600)) .. "h ago"
+  end
+  return ns.FormatTime(stamp)
 end
 
--- Keep the current page inside the valid range.
-local function ClampPage(count)
-  local pages = PageCount(count)
-  if currentPage < 1 then
-    currentPage = 1
+local function DeltaText(duel)
+  if not duel or duel.isTest then
+    return "no rating change"
   end
-  if currentPage > pages then
-    currentPage = pages
+  if duel.winnerDelta == nil then
+    return ""
   end
-  return pages
+  local win = duel.winnerDelta
+  local lose = duel.loserDelta or 0
+  local winText = (win >= 0 and "+" or "") .. tostring(win)
+  local loseText = (lose >= 0 and "+" or "") .. tostring(lose)
+  return winText .. " / " .. loseText
 end
 
--- Short time text for a saved duel.
-local function DuelTimeText(duel)
-  if duel and duel.serverTime then
-    return ns.FormatTime(duel.serverTime)
+local function SaveWindowPosition(frame)
+  if not ns.db or not frame.GetPoint then
+    return
   end
-  return ""
+  local point, _, _, x, y = frame:GetPoint(1)
+  if not point then
+    return
+  end
+  if type(ns.db.settings) ~= "table" then
+    ns.db.settings = {}
+  end
+  ns.db.settings.window = { point = point, x = x or 0, y = y or 0 }
 end
 
--- Fill one unused row with empty text.
-local function ClearRow(row)
+local function RestoreWindowPosition(frame)
+  local saved = ns.db and ns.db.settings and ns.db.settings.window
+  frame:ClearAllPoints()
+  if saved and saved.point then
+    frame:SetPoint(saved.point, UIParent, saved.point, saved.x or 0, saved.y or 0)
+  else
+    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+  end
+end
+
+local function ClearLadderRow(row)
   row.col1:SetText("")
   row.col2:SetText("")
   row.col3:SetText("")
@@ -120,64 +144,20 @@ local function ClearRow(row)
   row:Hide()
 end
 
--- Place the five columns for the leaderboard layout.
-local function LayoutLeaderboardColumns(frame)
-  frame.header1:SetWidth(50)
-  frame.header2:SetWidth(170)
-  frame.header3:SetWidth(30)
-  frame.header4:SetWidth(30)
-  frame.header5:SetWidth(80)
-  frame.header2:SetPoint("TOPLEFT", frame, "TOPLEFT", 74, -90)
-  frame.header3:SetPoint("TOPLEFT", frame, "TOPLEFT", 250, -90)
-  frame.header4:SetPoint("TOPLEFT", frame, "TOPLEFT", 282, -90)
-  frame.header5:SetPoint("TOPLEFT", frame, "TOPLEFT", 320, -90)
-  for i = 1, PAGE_SIZE do
-    local row = frame.rows[i]
-    row.col1:SetWidth(50)
-    row.col2:SetWidth(170)
-    row.col3:SetWidth(30)
-    row.col4:SetWidth(30)
-    row.col5:SetWidth(80)
-    row.col2:SetPoint("LEFT", row, "LEFT", 52, 0)
-    row.col3:SetPoint("LEFT", row, "LEFT", 228, 0)
-    row.col4:SetPoint("LEFT", row, "LEFT", 260, 0)
-    row.col5:SetPoint("LEFT", row, "LEFT", 298, 0)
+local function ShowPublicLadder(frame)
+  frame.ladderTitle:Show()
+  frame.recentTitle:Show()
+  frame.ratedText:Hide()
+  frame.scroll:Show()
+
+  local list = ns.GetPublicLadder and ns.GetPublicLadder() or {}
+  local offset = 0
+  if FauxScrollFrame_GetOffset and frame.scroll then
+    offset = FauxScrollFrame_GetOffset(frame.scroll) or 0
   end
-end
-
--- Place the columns for the recent-duels layout: winner, loser, time.
-local function LayoutRecentColumns(frame)
-  frame.header1:SetWidth(150)
-  frame.header2:SetWidth(150)
-  frame.header3:SetWidth(1)
-  frame.header4:SetWidth(1)
-  frame.header5:SetWidth(120)
-  frame.header2:SetPoint("TOPLEFT", frame, "TOPLEFT", 176, -90)
-  frame.header5:SetPoint("TOPLEFT", frame, "TOPLEFT", 330, -90)
-  for i = 1, PAGE_SIZE do
-    local row = frame.rows[i]
-    row.col1:SetWidth(150)
-    row.col2:SetWidth(150)
-    row.col3:SetWidth(1)
-    row.col4:SetWidth(1)
-    row.col5:SetWidth(120)
-    row.col2:SetPoint("LEFT", row, "LEFT", 154, 0)
-    row.col5:SetPoint("LEFT", row, "LEFT", 308, 0)
+  if FauxScrollFrame_Update and frame.scroll then
+    FauxScrollFrame_Update(frame.scroll, #list, LADDER_ROWS, ROW_HEIGHT)
   end
-end
-
--- Draw the leaderboard page.
-local function ShowLeaderboard(frame)
-  LayoutLeaderboardColumns(frame)
-  frame.header1:SetText("Rank")
-  frame.header2:SetText("Name")
-  frame.header3:SetText("W")
-  frame.header4:SetText("L")
-  frame.header5:SetText("Rating")
-
-  local list = ns.GetLeaderboard and ns.GetLeaderboard() or {}
-  local pages = ClampPage(#list)
-  local startIndex = (currentPage - 1) * PAGE_SIZE + 1
 
   if #list == 0 then
     frame.emptyText:SetText("No rated players yet.")
@@ -186,9 +166,9 @@ local function ShowLeaderboard(frame)
     frame.emptyText:Hide()
   end
 
-  for i = 1, PAGE_SIZE do
-    local row = frame.rows[i]
-    local data = list[startIndex + i - 1]
+  for i = 1, LADDER_ROWS do
+    local row = frame.ladderRows[i]
+    local data = list[offset + i]
     if data then
       row.col1:SetText(tostring(data.rank))
       row.col2:SetText(tostring(data.name))
@@ -197,36 +177,21 @@ local function ShowLeaderboard(frame)
       row.col5:SetText(tostring(data.rating))
       row:Show()
     else
-      ClearRow(row)
+      ClearLadderRow(row)
     end
   end
 
-  frame.pageText:SetText("Page " .. currentPage .. " / " .. pages)
-end
-
--- Draw the recent-duels page. At most the last 20 saved duels are listed.
-local function ShowRecentDuels(frame)
-  LayoutRecentColumns(frame)
-  frame.header1:SetText("Winner")
-  frame.header2:SetText("Loser")
-  frame.header3:SetText("")
-  frame.header4:SetText("")
-  frame.header5:SetText("Time")
-
-  local list = ns.GetRecentDuels and ns.GetRecentDuels(20) or {}
-  local pages = ClampPage(#list)
-  local startIndex = (currentPage - 1) * PAGE_SIZE + 1
-
-  if #list == 0 then
-    frame.emptyText:SetText("No duels saved yet.")
-    frame.emptyText:Show()
-  else
-    frame.emptyText:Hide()
+  local recent = ns.GetRecentDuels and ns.GetRecentDuels(20) or {}
+  local recentOffset = 0
+  if FauxScrollFrame_GetOffset and frame.recentScroll then
+    recentOffset = FauxScrollFrame_GetOffset(frame.recentScroll) or 0
   end
-
-  for i = 1, PAGE_SIZE do
-    local row = frame.rows[i]
-    local duel = list[startIndex + i - 1]
+  if FauxScrollFrame_Update and frame.recentScroll then
+    FauxScrollFrame_Update(frame.recentScroll, #recent, RECENT_ROWS, ROW_HEIGHT)
+  end
+  for i = 1, RECENT_ROWS do
+    local row = frame.recentRows[i]
+    local duel = recent[recentOffset + i]
     if duel then
       local winner = tostring(duel.winner or "")
       if duel.isTest then
@@ -236,19 +201,37 @@ local function ShowRecentDuels(frame)
       end
       row.col1:SetText(winner)
       row.col2:SetText(tostring(duel.loser or ""))
-      row.col3:SetText("")
-      row.col4:SetText("")
-      row.col5:SetText(DuelTimeText(duel))
+      row.col3:SetText(ns.FormatTimeAgo(duel.serverTime))
+      row.col4:SetText(DeltaText(duel))
       row:Show()
     else
-      ClearRow(row)
+      row.col1:SetText("")
+      row.col2:SetText("")
+      row.col3:SetText("")
+      row.col4:SetText("")
+      row:Hide()
     end
   end
-
-  frame.pageText:SetText("Page " .. currentPage .. " / " .. pages)
 end
 
--- Redraw whichever tab is open. Safe to call when the window is hidden.
+local function ShowRatedPlaceholder(frame)
+  frame.ladderTitle:Hide()
+  frame.recentTitle:Hide()
+  frame.scroll:Hide()
+  if frame.recentScroll then
+    frame.recentScroll:Hide()
+  end
+  frame.emptyText:Hide()
+  for i = 1, LADDER_ROWS do
+    ClearLadderRow(frame.ladderRows[i])
+  end
+  for i = 1, RECENT_ROWS do
+    frame.recentRows[i]:Hide()
+  end
+  frame.ratedText:SetText("Coming in a later step")
+  frame.ratedText:Show()
+end
+
 function ns.RefreshUI()
   local frame = ns.mainFrame
   if not frame then
@@ -263,30 +246,98 @@ function ns.RefreshUI()
     frame.seasonText:Hide()
   end
 
-  if currentTab == "recent" then
-    ShowRecentDuels(frame)
+  if currentTab == "rated" then
+    ShowRatedPlaceholder(frame)
   else
-    ShowLeaderboard(frame)
+    if frame.recentScroll then
+      frame.recentScroll:Show()
+    end
+    ShowPublicLadder(frame)
   end
 end
 
--- Switch tabs and start again at page 1.
 local function SelectTab(tabName)
   currentTab = tabName
-  currentPage = 1
   ns.RefreshUI()
 end
 
--- Build the window once. Later calls reuse the same frame.
+-- Place the minimap button on a circle around the minimap.
+local function PlaceMinimapButton(button, angle)
+  local rad = math.rad(angle or 45)
+  local x = math.cos(rad) * 80
+  local y = math.sin(rad) * 80
+  button:ClearAllPoints()
+  button:SetPoint("CENTER", Minimap, "CENTER", x, y)
+end
+
+local function InitMinimapButton()
+  if ns.minimapButton or not Minimap then
+    return
+  end
+
+  local button = CreateFrame("Button", "DuelBookMinimapButton", Minimap)
+  button:SetWidth(32)
+  button:SetHeight(32)
+  button:SetFrameStrata("MEDIUM")
+  button:EnableMouse(true)
+  button:RegisterForDrag("LeftButton")
+  button:SetMovable(true)
+
+  local icon = button:CreateTexture(nil, "BACKGROUND")
+  icon:SetWidth(20)
+  icon:SetHeight(20)
+  icon:SetPoint("CENTER", button, "CENTER", 0, 0)
+  icon:SetTexture("Interface\\Icons\\INV_Misc_Note_01")
+
+  local border = button:CreateTexture(nil, "OVERLAY")
+  border:SetWidth(52)
+  border:SetHeight(52)
+  border:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+
+  button:SetScript("OnClick", function()
+    if ns.RunQueuedWhoFromClick then
+      ns.RunQueuedWhoFromClick()
+    end
+    ns.ToggleMainWindow()
+  end)
+
+  button:SetScript("OnDragStart", function(self)
+    self:SetScript("OnUpdate", function()
+      local mx, my = Minimap:GetCenter()
+      local px, py = GetCursorPosition()
+      local scale = Minimap:GetEffectiveScale()
+      px = px / scale
+      py = py / scale
+      local angle = math.deg(math.atan2(py - my, px - mx))
+      if ns.db and ns.db.settings then
+        ns.db.settings.minimapAngle = angle
+      end
+      PlaceMinimapButton(self, angle)
+    end)
+  end)
+  button:SetScript("OnDragStop", function(self)
+    self:SetScript("OnUpdate", nil)
+  end)
+
+  local angle = 45
+  if ns.db and ns.db.settings and ns.db.settings.minimapAngle then
+    angle = ns.db.settings.minimapAngle
+  end
+  PlaceMinimapButton(button, angle)
+  ns.minimapButton = button
+end
+
 function ns.InitUI()
   if uiReady and ns.mainFrame then
+    InitMinimapButton()
     return ns.mainFrame
   end
 
   local frame = CreateSafeFrame("Frame", FRAME_NAME, UIParent)
-  frame:SetWidth(460)
-  frame:SetHeight(360)
-  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+  frame:SetWidth(480)
+  frame:SetHeight(520)
+  RestoreWindowPosition(frame)
   frame:SetFrameStrata("DIALOG")
   frame:EnableMouse(true)
   frame:SetMovable(true)
@@ -296,11 +347,16 @@ function ns.InitUI()
   end)
   frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
+    SaveWindowPosition(self)
+  end)
+  frame:SetScript("OnMouseDown", function()
+    if ns.RunQueuedWhoFromClick then
+      ns.RunQueuedWhoFromClick()
+    end
   end)
   frame:Hide()
   PaintFrame(frame)
 
-  -- Escape closes any frame named in UISpecialFrames.
   if type(UISpecialFrames) ~= "table" then
     UISpecialFrames = {}
   end
@@ -327,113 +383,121 @@ function ns.InitUI()
   close:SetScript("OnClick", function()
     frame:Hide()
   end)
-  frame.closeButton = close
 
-  frame.tabLeaderboard = MakeButton(frame, "Leaderboard", 120, 22)
-  frame.tabLeaderboard:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -58)
-  frame.tabLeaderboard:SetScript("OnClick", function()
-    SelectTab("leaderboard")
+  frame.tabLadder = MakeButton(frame, "Public Ladder", 130, 22)
+  frame.tabLadder:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -58)
+  frame.tabLadder:SetScript("OnClick", function()
+    SelectTab("ladder")
   end)
 
-  frame.tabRecent = MakeButton(frame, "Recent Duels", 120, 22)
-  frame.tabRecent:SetPoint("LEFT", frame.tabLeaderboard, "RIGHT", 8, 0)
-  frame.tabRecent:SetScript("OnClick", function()
-    SelectTab("recent")
+  frame.tabRated = MakeButton(frame, "Rated", 90, 22)
+  frame.tabRated:SetPoint("LEFT", frame.tabLadder, "RIGHT", 8, 0)
+  frame.tabRated:SetScript("OnClick", function()
+    SelectTab("rated")
   end)
 
-  local headerY = -90
-  frame.header1 = MakeLabel(frame, GameFontNormalSmall or GameFontNormal, 11)
-  frame.header1:SetPoint("TOPLEFT", frame, "TOPLEFT", 22, headerY)
-  frame.header1:SetWidth(50)
-  frame.header2 = MakeLabel(frame, GameFontNormalSmall or GameFontNormal, 11)
-  frame.header2:SetPoint("TOPLEFT", frame, "TOPLEFT", 74, headerY)
-  frame.header2:SetWidth(150)
-  frame.header3 = MakeLabel(frame, GameFontNormalSmall or GameFontNormal, 11)
-  frame.header3:SetPoint("TOPLEFT", frame, "TOPLEFT", 230, headerY)
-  frame.header3:SetWidth(30)
-  frame.header4 = MakeLabel(frame, GameFontNormalSmall or GameFontNormal, 11)
-  frame.header4:SetPoint("TOPLEFT", frame, "TOPLEFT", 262, headerY)
-  frame.header4:SetWidth(30)
-  frame.header5 = MakeLabel(frame, GameFontNormalSmall or GameFontNormal, 11)
-  frame.header5:SetPoint("TOPLEFT", frame, "TOPLEFT", 300, headerY)
-  frame.header5:SetWidth(140)
+  frame.ladderTitle = MakeLabel(frame, GameFontNormalSmall or GameFontNormal, 11)
+  frame.ladderTitle:SetPoint("TOPLEFT", frame, "TOPLEFT", 22, -88)
+  frame.ladderTitle:SetText("Rank   Name                         W    L    Rating")
 
-  frame.rows = {}
-  for i = 1, PAGE_SIZE do
+  -- Faux scroll frame is the 1.12 way to show more rows than fit.
+  local scroll = CreateSafeFrame("ScrollFrame", "DuelBookLadderScroll", frame, "FauxScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -108)
+  scroll:SetWidth(420)
+  scroll:SetHeight(LADDER_ROWS * ROW_HEIGHT)
+  scroll:SetScript("OnVerticalScroll", function(self, offset)
+    if FauxScrollFrame_OnVerticalScroll then
+      FauxScrollFrame_OnVerticalScroll(self, offset, ROW_HEIGHT, function()
+        ns.RefreshUI()
+      end)
+    end
+  end)
+  frame.scroll = scroll
+
+  frame.ladderRows = {}
+  for i = 1, LADDER_ROWS do
     local row = CreateFrame("Frame", nil, frame)
     row:SetWidth(420)
     row:SetHeight(ROW_HEIGHT)
-    row:SetPoint("TOPLEFT", frame, "TOPLEFT", 22, headerY - 8 - (i * ROW_HEIGHT))
-
+    row:SetPoint("TOPLEFT", frame, "TOPLEFT", 22, -108 - ((i - 1) * ROW_HEIGHT))
     row.col1 = MakeLabel(row, GameFontHighlightSmall or GameFontNormal, 12)
     row.col1:SetPoint("LEFT", row, "LEFT", 0, 0)
-    row.col1:SetWidth(50)
+    row.col1:SetWidth(40)
     row.col2 = MakeLabel(row, GameFontHighlightSmall or GameFontNormal, 12)
-    row.col2:SetPoint("LEFT", row, "LEFT", 52, 0)
-    row.col2:SetWidth(150)
+    row.col2:SetPoint("LEFT", row, "LEFT", 44, 0)
+    row.col2:SetWidth(180)
     row.col3 = MakeLabel(row, GameFontHighlightSmall or GameFontNormal, 12)
-    row.col3:SetPoint("LEFT", row, "LEFT", 208, 0)
+    row.col3:SetPoint("LEFT", row, "LEFT", 230, 0)
     row.col3:SetWidth(30)
     row.col4 = MakeLabel(row, GameFontHighlightSmall or GameFontNormal, 12)
-    row.col4:SetPoint("LEFT", row, "LEFT", 240, 0)
+    row.col4:SetPoint("LEFT", row, "LEFT", 262, 0)
     row.col4:SetWidth(30)
     row.col5 = MakeLabel(row, GameFontHighlightSmall or GameFontNormal, 12)
-    row.col5:SetPoint("LEFT", row, "LEFT", 278, 0)
-    row.col5:SetWidth(140)
+    row.col5:SetPoint("LEFT", row, "LEFT", 300, 0)
+    row.col5:SetWidth(70)
+    frame.ladderRows[i] = row
+  end
 
-    frame.rows[i] = row
+  frame.recentTitle = MakeLabel(frame, GameFontNormal or GameFontNormalSmall, 12)
+  frame.recentTitle:SetPoint("TOPLEFT", frame, "TOPLEFT", 22, -270)
+  frame.recentTitle:SetText("Recent Duels (last 20)")
+
+  local recentScroll = CreateSafeFrame("ScrollFrame", "DuelBookRecentScroll", frame, "FauxScrollFrameTemplate")
+  recentScroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -292)
+  recentScroll:SetWidth(420)
+  recentScroll:SetHeight(RECENT_ROWS * ROW_HEIGHT)
+  recentScroll:SetScript("OnVerticalScroll", function(self, offset)
+    if FauxScrollFrame_OnVerticalScroll then
+      FauxScrollFrame_OnVerticalScroll(self, offset, ROW_HEIGHT, function()
+        ns.RefreshUI()
+      end)
+    end
+  end)
+  frame.recentScroll = recentScroll
+
+  frame.recentRows = {}
+  for i = 1, RECENT_ROWS do
+    local row = CreateFrame("Frame", nil, frame)
+    row:SetWidth(440)
+    row:SetHeight(ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", frame, "TOPLEFT", 22, -292 - ((i - 1) * ROW_HEIGHT))
+    row.col1 = MakeLabel(row, GameFontHighlightSmall or GameFontNormal, 11)
+    row.col1:SetPoint("LEFT", row, "LEFT", 0, 0)
+    row.col1:SetWidth(130)
+    row.col2 = MakeLabel(row, GameFontHighlightSmall or GameFontNormal, 11)
+    row.col2:SetPoint("LEFT", row, "LEFT", 132, 0)
+    row.col2:SetWidth(120)
+    row.col3 = MakeLabel(row, GameFontHighlightSmall or GameFontNormal, 11)
+    row.col3:SetPoint("LEFT", row, "LEFT", 254, 0)
+    row.col3:SetWidth(70)
+    row.col4 = MakeLabel(row, GameFontHighlightSmall or GameFontNormal, 11)
+    row.col4:SetPoint("LEFT", row, "LEFT", 326, 0)
+    row.col4:SetWidth(110)
+    frame.recentRows[i] = row
   end
 
   frame.emptyText = MakeLabel(frame, GameFontHighlight or GameFontNormal, 12)
-  frame.emptyText:SetPoint("CENTER", frame, "CENTER", 0, 10)
+  frame.emptyText:SetPoint("TOPLEFT", frame, "TOPLEFT", 22, -130)
   frame.emptyText:Hide()
 
-  frame.prevButton = MakeButton(frame, "Prev", 70, 22)
-  frame.prevButton:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 18, 16)
-  frame.prevButton:SetScript("OnClick", function()
-    currentPage = currentPage - 1
-    ns.RefreshUI()
-  end)
-
-  frame.nextButton = MakeButton(frame, "Next", 70, 22)
-  frame.nextButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -18, 16)
-  frame.nextButton:SetScript("OnClick", function()
-    currentPage = currentPage + 1
-    ns.RefreshUI()
-  end)
-
-  frame.pageText = MakeLabel(frame, GameFontNormalSmall or GameFontNormal, 11)
-  frame.pageText:SetPoint("BOTTOM", frame, "BOTTOM", 0, 20)
-  if frame.pageText.SetJustifyH then
-    frame.pageText:SetJustifyH("CENTER")
-  end
-
-  -- Mouse wheel changes page when the client supports it.
-  if frame.EnableMouseWheel then
-    frame:EnableMouseWheel(true)
-    frame:SetScript("OnMouseWheel", function(_, delta)
-      if delta > 0 then
-        currentPage = currentPage - 1
-      else
-        currentPage = currentPage + 1
-      end
-      ns.RefreshUI()
-    end)
-  end
+  frame.ratedText = MakeLabel(frame, GameFontNormal or GameFontHighlight, 13)
+  frame.ratedText:SetPoint("CENTER", frame, "CENTER", 0, 10)
+  frame.ratedText:SetText("Coming in a later step")
+  frame.ratedText:Hide()
 
   ns.mainFrame = frame
   uiReady = true
+  InitMinimapButton()
   ns.RefreshUI()
   return frame
 end
 
--- /duelbook show opens the window, or closes it if it is already open.
 function ns.ToggleMainWindow()
   local frame = ns.InitUI()
   if frame:IsShown() then
     frame:Hide()
   else
-    currentPage = 1
+    RestoreWindowPosition(frame)
     ns.RefreshUI()
     frame:Show()
   end

@@ -5,12 +5,13 @@
 -- K-factor: 32
 -- Ratings are display-only. They never set a gold amount.
 --
--- Two tables are kept:
---   DuelBookDB.ratings      real ratings, used after the full release
---   DuelBookDB.testRatings  test-season ratings, shown on the leaderboard now
+-- Public Elo lives in DuelBookDB.publicElo, split by season:
+--   publicElo.alpha    test-season ladder, shown while TEST_SEASON is true
+--   publicElo.release  full-release ladder, kept empty until the flag is flipped
+-- ratedElo is reserved for a later step and is not updated yet.
 --
--- While ns.TEST_SEASON is true, real captured duels update testRatings only.
--- Fake /duelbook testduel rows (isTest = true) never change either table.
+-- While ns.TEST_SEASON is true, real captured duels update publicElo.alpha only.
+-- Fake /duelbook testduel rows (isTest = true) never change any ratings table.
 
 local addonName, ns = ...
 
@@ -30,16 +31,21 @@ function ns.GetActiveRatingsTable()
   if not ns.db then
     ns.InitDB()
   end
+  if type(ns.db.publicElo) ~= "table" then
+    ns.db.publicElo = { alpha = {}, release = {} }
+  end
+  local season = ns.TEST_SEASON and "alpha" or "release"
+  if type(ns.db.publicElo[season]) ~= "table" then
+    ns.db.publicElo[season] = {}
+  end
+  -- Keep the old step 3 names pointing at the same season table.
+  -- publicElo.alpha replaces testRatings. publicElo.release replaces ratings.
   if ns.TEST_SEASON then
-    if type(ns.db.testRatings) ~= "table" then
-      ns.db.testRatings = {}
-    end
-    return ns.db.testRatings
+    ns.db.testRatings = ns.db.publicElo.alpha
+  else
+    ns.db.ratings = ns.db.publicElo.release
   end
-  if type(ns.db.ratings) ~= "table" then
-    ns.db.ratings = {}
-  end
-  return ns.db.ratings
+  return ns.db.publicElo[season]
 end
 
 -- Stamp old step 2 rows that were saved before the test-season fields existed.
@@ -72,6 +78,9 @@ function ns.InitRatings()
   if type(ns.db.testRatings) ~= "table" then
     ns.db.testRatings = {}
   end
+  if ns.MigrateDB then
+    ns.MigrateDB()
+  end
   if type(ns.db.ratingsMeta) ~= "table" then
     ns.db.ratingsMeta = {}
   end
@@ -102,6 +111,8 @@ function ns.EnsurePlayerRating(name, ratingsTable)
   local row = ratingsTable[name]
   if type(row) ~= "table" then
     row = {
+      name = name,
+      publicElo = ns.RATING_START,
       rating = ns.RATING_START,
       wins = 0,
       losses = 0,
@@ -111,8 +122,14 @@ function ns.EnsurePlayerRating(name, ratingsTable)
     return row
   end
 
+  if row.publicElo == nil then
+    row.publicElo = row.rating or ns.RATING_START
+  end
   if row.rating == nil then
-    row.rating = ns.RATING_START
+    row.rating = row.publicElo
+  end
+  if row.name == nil then
+    row.name = name
   end
   if row.wins == nil then
     row.wins = 0
@@ -169,8 +186,12 @@ function ns.ApplyRatedDuel(record)
   local ratingsTable = ns.GetActiveRatingsTable()
   local winnerRow = ns.EnsurePlayerRating(record.winner, ratingsTable)
   local loserRow = ns.EnsurePlayerRating(record.loser, ratingsTable)
-  local newWinner, newLoser = ns.CalculateElo(winnerRow.rating, loserRow.rating)
+  local oldWinner = winnerRow.publicElo
+  local oldLoser = loserRow.publicElo
+  local newWinner, newLoser = ns.CalculateElo(oldWinner, oldLoser)
 
+  winnerRow.publicElo = newWinner
+  loserRow.publicElo = newLoser
   winnerRow.rating = newWinner
   loserRow.rating = newLoser
   winnerRow.wins = (winnerRow.wins or 0) + 1
@@ -179,6 +200,12 @@ function ns.ApplyRatedDuel(record)
   local stamp = record.serverTime or 0
   winnerRow.lastDuelTime = stamp
   loserRow.lastDuelTime = stamp
+
+  -- Store the rating change on the duel row so Recent Duels can show it.
+  record.winnerDelta = newWinner - oldWinner
+  record.loserDelta = newLoser - oldLoser
+  record.winnerElo = newWinner
+  record.loserElo = newLoser
 
   local label = "Ratings"
   if ns.TEST_SEASON then
@@ -199,7 +226,11 @@ local function ReplayDuel(duel, ratingsTable)
   end
   local winnerRow = ns.EnsurePlayerRating(duel.winner, ratingsTable)
   local loserRow = ns.EnsurePlayerRating(duel.loser, ratingsTable)
-  local newWinner, newLoser = ns.CalculateElo(winnerRow.rating, loserRow.rating)
+  local oldWinner = winnerRow.publicElo
+  local oldLoser = loserRow.publicElo
+  local newWinner, newLoser = ns.CalculateElo(oldWinner, oldLoser)
+  winnerRow.publicElo = newWinner
+  loserRow.publicElo = newLoser
   winnerRow.rating = newWinner
   loserRow.rating = newLoser
   winnerRow.wins = (winnerRow.wins or 0) + 1
@@ -207,6 +238,10 @@ local function ReplayDuel(duel, ratingsTable)
   local stamp = duel.serverTime or 0
   winnerRow.lastDuelTime = stamp
   loserRow.lastDuelTime = stamp
+  duel.winnerDelta = newWinner - oldWinner
+  duel.loserDelta = newLoser - oldLoser
+  duel.winnerElo = newWinner
+  duel.loserElo = newLoser
   return true
 end
 
@@ -223,24 +258,26 @@ function ns.RebuildRatings(quiet)
   local duels = ns.db.duels or {}
 
   if ns.TEST_SEASON then
-    ns.db.testRatings = {}
+    ns.db.publicElo.alpha = {}
+    ns.db.testRatings = ns.db.publicElo.alpha
     for i = 1, #duels do
-      if ReplayDuel(duels[i], ns.db.testRatings) then
+      if ReplayDuel(duels[i], ns.db.publicElo.alpha) then
         counted = counted + 1
       end
     end
     -- Real ratings stay empty and ready for the full release.
-    if type(ns.db.ratings) ~= "table" then
-      ns.db.ratings = {}
+    if type(ns.db.publicElo.release) ~= "table" then
+      ns.db.publicElo.release = {}
     end
     ns.db.ratingsMeta.testBuiltFromHistory = true
   else
-    ns.db.ratings = {}
+    ns.db.publicElo.release = {}
+    ns.db.ratings = ns.db.publicElo.release
     for i = 1, #duels do
       local duel = duels[i]
       -- After release, only non-test-season real duels rebuild the real table.
       if duel and not duel.test and duel.season ~= "alpha" then
-        if ReplayDuel(duel, ns.db.ratings) then
+        if ReplayDuel(duel, ns.db.publicElo.release) then
           counted = counted + 1
         end
       end
@@ -277,11 +314,13 @@ function ns.ResetRatings(confirmWord)
   end
 
   if ns.TEST_SEASON then
-    ns.db.testRatings = {}
+    ns.db.publicElo.alpha = {}
+    ns.db.testRatings = ns.db.publicElo.alpha
     ns.db.ratingsMeta.testBuiltFromHistory = true
     ns.Print("Test ratings cleared. Saved duels were not deleted.")
   else
-    ns.db.ratings = {}
+    ns.db.publicElo.release = {}
+    ns.db.ratings = ns.db.publicElo.release
     ns.db.ratingsMeta.builtFromHistory = true
     ns.Print("Ratings cleared. Saved duels were not deleted.")
   end
@@ -320,7 +359,14 @@ function ns.ResetTestSeason(confirmWord)
     end
   end
   ns.db.duels = kept
-  ns.db.testRatings = {}
+  if type(ns.db.publicElo) ~= "table" then
+    ns.db.publicElo = { alpha = {}, release = {} }
+  end
+  ns.db.publicElo.alpha = {}
+  ns.db.testRatings = ns.db.publicElo.alpha
+  if type(ns.db.publicElo.release) ~= "table" then
+    ns.db.publicElo.release = {}
+  end
   if type(ns.db.ratings) ~= "table" then
     ns.db.ratings = {}
   end
@@ -350,7 +396,7 @@ function ns.GetLeaderboard()
     if type(row) == "table" then
       list[#list + 1] = {
         name = name,
-        rating = row.rating or ns.RATING_START,
+        rating = row.publicElo or row.rating or ns.RATING_START,
         wins = row.wins or 0,
         losses = row.losses or 0,
         lastDuelTime = row.lastDuelTime or 0,
@@ -372,6 +418,20 @@ function ns.GetLeaderboard()
     list[i].rank = i
   end
   return list
+end
+
+-- Public ladder shows at most the top 50.
+function ns.GetPublicLadder()
+  local list = ns.GetLeaderboard()
+  local top = {}
+  local limit = 50
+  if #list < limit then
+    limit = #list
+  end
+  for i = 1, limit do
+    top[i] = list[i]
+  end
+  return top
 end
 
 -- Newest saved duels, newest first, up to `limit` rows.
