@@ -125,7 +125,7 @@ While `TEST_SEASON` is true in `Core.lua`, real captured public duels update `pu
 - No trade or gold handling. No wagering. Ratings are never tied to gold.
 - No donation prompts in game.
 - Written for Lua 5.1. Newer or optional game APIs are guarded.
-- Offline checks: Lua 5.1 syntax, plus `python3 tools/test_extract_bugs.py` for the SavedVariables extractor.
+- Checked with luacheck and the offline Lua 5.1 tests in `tools/`. From the repo root: `luacheck DuelBook tools` and `lua5.1 tools/test_step8.lua`.
 
 ## Reporting bugs
 

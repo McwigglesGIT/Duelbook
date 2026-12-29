@@ -1,324 +1,300 @@
 #!/usr/bin/env python3
-"""Print a DuelBook bug report from a SavedVariables file.
+"""Read a DuelBook SavedVariables file and print a GitHub-ready bug report.
 
 Usage:
   python3 tools/extract_bugs.py "WTF/Account/<ACCOUNT>/SavedVariables/DuelBook.lua"
 
-The 0.7.0 source drop documented this tool, but the files were not inside the
-attached zip. This script reads DuelBookDB.bugs and prints the same Markdown
-shape as the in-game copy box.
+The script understands the subset of Lua that WoW writes for DuelBookDB.
+It prints the same Markdown shape as /duelbook Options > Copy bug report.
 """
 
-from __future__ import annotations
+from __future__ import print_function
 
 import argparse
-import datetime as dt
+import datetime
+import os
 import sys
-from pathlib import Path
 
 
-class ParseError(ValueError):
+class LuaParseError(Exception):
     pass
 
 
-class SavedVariablesParser:
-    def __init__(self, text: str):
+class Parser(object):
+    def __init__(self, text):
         self.text = text
         self.i = 0
         self.n = len(text)
 
-    def parse(self):
-        assigns = {}
-        while True:
-            self._skip()
-            if self.i >= self.n:
-                break
-            name = self._ident()
-            self._skip()
-            self._expect("=")
-            assigns[name] = self._value()
-            self._skip()
-        return assigns
+    def peek(self):
+        self.skip()
+        if self.i >= self.n:
+            return ""
+        return self.text[self.i]
 
-    def _skip(self):
+    def skip(self):
         while self.i < self.n:
             ch = self.text[self.i]
             if ch in " \t\r\n":
                 self.i += 1
                 continue
             if self.text.startswith("--", self.i):
-                nl = self.text.find("\n", self.i)
-                self.i = self.n if nl < 0 else nl + 1
+                while self.i < self.n and self.text[self.i] != "\n":
+                    self.i += 1
                 continue
             break
 
-    def _peek(self) -> str:
-        return self.text[self.i] if self.i < self.n else ""
-
-    def _expect(self, token: str):
-        self._skip()
+    def eat(self, token):
+        self.skip()
         if not self.text.startswith(token, self.i):
-            raise ParseError(f"expected {token!r} at offset {self.i}")
+            raise LuaParseError("expected %r at %d" % (token, self.i))
         self.i += len(token)
 
-    def _ident(self) -> str:
-        self._skip()
-        start = self.i
-        if self.i < self.n and (self.text[self.i].isalpha() or self.text[self.i] == "_"):
-            self.i += 1
-            while self.i < self.n and (self.text[self.i].isalnum() or self.text[self.i] == "_"):
-                self.i += 1
-            return self.text[start:self.i]
-        raise ParseError(f"expected name at offset {self.i}")
-
-    def _value(self):
-        self._skip()
-        ch = self._peek()
+    def parse_value(self):
+        self.skip()
+        if self.i >= self.n:
+            raise LuaParseError("unexpected end of file")
+        ch = self.text[self.i]
         if ch == "{":
-            return self._table()
+            return self.parse_table()
         if ch in "\"'":
-            return self._string()
-        if ch == "-" or ch.isdigit():
-            return self._number()
-        ident = self._ident()
-        if ident == "true":
+            return self.parse_string()
+        if self.text.startswith("true", self.i) and self._boundary(4):
+            self.i += 4
             return True
-        if ident == "false":
+        if self.text.startswith("false", self.i) and self._boundary(5):
+            self.i += 5
             return False
-        if ident == "nil":
+        if self.text.startswith("nil", self.i) and self._boundary(3):
+            self.i += 3
             return None
-        raise ParseError(f"unexpected name {ident!r} at offset {self.i}")
+        return self.parse_number()
 
-    def _number(self):
-        start = self.i
-        if self._peek() == "-":
-            self.i += 1
-        while self.i < self.n and (self.text[self.i].isdigit() or self.text[self.i] in ".eE+-"):
-            # Stop a trailing sign that is not part of an exponent.
-            if self.text[self.i] in "+-" and self.text[self.i - 1] not in "eE":
-                break
-            self.i += 1
-        raw = self.text[start:self.i]
-        if any(c in raw for c in ".eE"):
-            return float(raw)
-        return int(raw)
+    def _boundary(self, length):
+        end = self.i + length
+        if end >= self.n:
+            return True
+        nxt = self.text[end]
+        return not (nxt.isalnum() or nxt == "_")
 
-    def _string(self) -> str:
+    def parse_string(self):
         quote = self.text[self.i]
         self.i += 1
         out = []
         while self.i < self.n:
             ch = self.text[self.i]
             self.i += 1
-            if ch == quote:
-                return "".join(out)
             if ch == "\\":
                 if self.i >= self.n:
                     break
                 esc = self.text[self.i]
                 self.i += 1
                 mapping = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"', "'": "'"}
-                if esc in mapping:
-                    out.append(mapping[esc])
-                elif esc.isdigit():
-                    digits = esc
-                    for _ in range(2):
-                        if self.i < self.n and self.text[self.i].isdigit():
-                            digits += self.text[self.i]
-                            self.i += 1
-                        else:
-                            break
-                    out.append(chr(int(digits, 10)))
-                else:
-                    out.append(esc)
+                out.append(mapping.get(esc, esc))
                 continue
+            if ch == quote:
+                return "".join(out)
             out.append(ch)
-        raise ParseError("unterminated string")
+        raise LuaParseError("unterminated string")
 
-    def _table(self):
-        self._expect("{")
+    def parse_number(self):
+        self.skip()
+        start = self.i
+        if self.text[self.i] in "+-":
+            self.i += 1
+        while self.i < self.n and (self.text[self.i].isdigit() or self.text[self.i] in ".eE+-"):
+            # Stop a trailing sign that belongs to the next token.
+            if self.text[self.i] in "+-" and self.i > start and self.text[self.i - 1] not in "eE":
+                break
+            self.i += 1
+        raw = self.text[start:self.i]
+        if raw in ("", "+", "-"):
+            raise LuaParseError("bad number at %d" % start)
+        if "." in raw or "e" in raw or "E" in raw:
+            return float(raw)
+        return int(raw)
+
+    def parse_table(self):
+        self.eat("{")
         array = []
         mapping = {}
-        next_index = 1
+        index = 1
         while True:
-            self._skip()
-            if self._peek() == "}":
+            self.skip()
+            if self.peek() == "}":
                 self.i += 1
                 break
-            key = None
-            if self._peek() == "[":
+            if self.peek() == "[":
                 self.i += 1
-                key = self._value()
-                self._skip()
-                self._expect("]")
-                self._skip()
-                self._expect("=")
-                value = self._value()
+                key = self.parse_value()
+                self.eat("]")
+                self.eat("=")
+                value = self.parse_value()
+                mapping[key] = value
             else:
-                # Bare name key, or array value.
+                # name = value, or a bare array value
                 save = self.i
-                try:
-                    name = self._ident()
-                    self._skip()
-                    if self._peek() == "=":
+                if self.text[self.i].isalpha() or self.text[self.i] == "_":
+                    start = self.i
+                    self.i += 1
+                    while self.i < self.n and (self.text[self.i].isalnum() or self.text[self.i] == "_"):
                         self.i += 1
-                        key = name
-                        value = self._value()
+                    name = self.text[start:self.i]
+                    self.skip()
+                    if self.peek() == "=":
+                        self.i += 1
+                        mapping[name] = self.parse_value()
                     else:
                         self.i = save
-                        value = self._value()
-                except ParseError:
-                    self.i = save
-                    value = self._value()
-            if key is None:
-                array.append(value)
-                next_index += 1
-            elif isinstance(key, int) and key == next_index and not mapping:
-                array.append(value)
-                next_index += 1
-            else:
-                if array and not mapping:
-                    mapping = {i + 1: item for i, item in enumerate(array)}
-                    array = []
-                mapping[key] = value
-            self._skip()
-            if self._peek() == ",":
+                        array.append(self.parse_value())
+                        index += 1
+                else:
+                    array.append(self.parse_value())
+                    index += 1
+            self.skip()
+            if self.peek() == ",":
                 self.i += 1
-        if mapping and array:
-            for i, item in enumerate(array, 1):
-                mapping.setdefault(i, item)
+                continue
+            if self.peek() == "}":
+                continue
+            raise LuaParseError("expected comma or end of table at %d" % self.i)
+        if mapping and not array:
             return mapping
-        if mapping:
-            return mapping
-        return array
+        if array and not mapping:
+            return array
+        # Mixed tables keep named keys and numeric array slots.
+        for i, value in enumerate(array, 1):
+            mapping[i] = value
+        return mapping
 
 
-def lua_list(value):
-    if value is None:
-        return []
+def load_saved_variables(path):
+    with open(path, "r") as handle:
+        text = handle.read()
+    marker = "DuelBookDB"
+    pos = text.find(marker)
+    if pos < 0:
+        raise LuaParseError("DuelBookDB was not found in %s" % path)
+    parser = Parser(text[pos + len(marker):])
+    parser.eat("=")
+    data = parser.parse_value()
+    if not isinstance(data, dict):
+        raise LuaParseError("DuelBookDB is not a table")
+    return data
+
+
+def as_list(value):
     if isinstance(value, list):
         return value
     if isinstance(value, dict):
-        items = []
-        i = 1
-        while i in value:
-            items.append(value[i])
-            i += 1
-        return items
+        rows = []
+        index = 1
+        while index in value:
+            rows.append(value[index])
+            index += 1
+        return rows
     return []
 
 
-def lua_get(table, key, default=None):
-    if isinstance(table, dict):
-        return table.get(key, default)
-    return default
-
-
-def format_time(stamp) -> str:
+def fmt_time(stamp):
     try:
         stamp = int(stamp)
     except (TypeError, ValueError):
         return "unknown time"
     if stamp <= 0:
         return "unknown time"
-    return dt.datetime.fromtimestamp(stamp, dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.datetime.fromtimestamp(stamp).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def format_report(db: dict) -> str:
-    bugs = lua_get(db, "bugs", {}) or {}
-    issues = lua_list(lua_get(bugs, "list", []))
-    reports = lua_list(lua_get(bugs, "reports", []))
-    settings = lua_get(db, "settings", {}) or {}
+def format_report(db, description=None):
+    bugs = db.get("bugs") or {}
+    issues = as_list(bugs.get("list"))
+    reports = as_list(bugs.get("reports"))
+    settings = db.get("settings") or {}
+    lines = []
+    lines.append("# DuelBook bug report")
+    lines.append("")
     version = "unknown"
+    build = "unknown"
     if issues:
-        version = lua_get(issues[-1], "version", version) or version
+        version = issues[-1].get("version") or version
+        build = issues[-1].get("build") or build
     elif reports:
-        version = lua_get(reports[-1], "version", version) or version
-
-    lines = [
-        "# DuelBook bug report",
-        "",
-        f"- Version: {version}",
-        f"- Client: {(lua_get(issues[-1], 'build') if issues else lua_get(reports[-1], 'build') if reports else 'unknown')}",
-        f"- Date: extracted from SavedVariables",
-        f"- Test season: unknown (SavedVariables extract)",
-        f"- Window: unknown",
-        f"- Transport: {lua_get(settings, 'transport', 'unknown') or 'unknown'}",
-        "",
-        "## Description",
-        "",
-    ]
-    if reports:
-        lines.append(str(lua_get(reports[-1], "text", "") or "(no player description)"))
+        version = reports[-1].get("version") or version
+        build = reports[-1].get("build") or build
+    lines.append("- Version: %s" % version)
+    lines.append("- Client: %s" % build)
+    lines.append("- Date: %s" % datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    lines.append("- Test season: saved data only; confirm in game if needed")
+    context = {}
+    if issues:
+        context = issues[-1].get("context") or {}
+    elif reports:
+        context = reports[-1].get("context") or {}
+    lines.append("- Window: %s" % context.get("tab", "unknown"))
+    lines.append("- Transport: %s" % (context.get("transport") or settings.get("transport") or "unknown"))
+    lines.append("")
+    lines.append("## Description")
+    lines.append("")
+    if description:
+        lines.append(description)
+    elif reports:
+        lines.append(str(reports[-1].get("text") or ""))
     else:
         lines.append("(no player description)")
-    lines.extend(["", "## Captured errors", ""])
+    lines.append("")
+    lines.append("## Captured errors")
+    lines.append("")
     if not issues:
         lines.append("None.")
     else:
         for row in issues:
-            lines.append(f"### Issue {lua_get(row, 'id', '?')} ({lua_get(row, 'count', 1)}x)")
+            lines.append("### Issue %s (%sx)" % (row.get("id"), row.get("count") or 1))
             lines.append("")
-            lines.append(f"- Location: {lua_get(row, 'location', 'unknown')}")
-            lines.append(f"- First seen: {format_time(lua_get(row, 'firstSeen'))}")
-            lines.append(f"- Last seen: {format_time(lua_get(row, 'lastSeen'))}")
-            lines.append(f"- Version: {lua_get(row, 'version', '')}")
-            lines.append(f"- Build: {lua_get(row, 'build', '')}")
+            lines.append("- Location: %s" % (row.get("location") or "unknown"))
+            lines.append("- First seen: %s" % fmt_time(row.get("firstSeen")))
+            lines.append("- Last seen: %s" % fmt_time(row.get("lastSeen")))
+            lines.append("- Version: %s" % (row.get("version") or ""))
+            lines.append("- Build: %s" % (row.get("build") or ""))
             lines.append("")
             lines.append("```")
-            lines.append(str(lua_get(row, "message", "")))
-            stack = lua_get(row, "stack", "")
-            if stack:
-                lines.append(str(stack))
+            lines.append(str(row.get("message") or ""))
+            if row.get("stack"):
+                lines.append(str(row.get("stack")))
             lines.append("```")
             lines.append("")
-    lines.extend(["## Recent log", ""])
+    lines.append("## Recent log")
+    lines.append("")
     log_lines = []
+    source = None
     if issues:
-        log_lines = lua_list(lua_get(issues[-1], "log", []))
+        source = issues[-1].get("log")
     elif reports:
-        log_lines = lua_list(lua_get(reports[-1], "log", []))
-    if not log_lines:
-        event_log = lua_list(lua_get(db, "eventLog", []))
-        for row in event_log[-15:]:
-            if isinstance(row, dict):
-                log_lines.append(
-                    f"{format_time(lua_get(row, 'time'))} [{lua_get(row, 'kind', 'event')}] {lua_get(row, 'text', '')}"
-                )
+        source = reports[-1].get("log")
+    for item in as_list(source):
+        log_lines.append(str(item))
     if not log_lines:
         lines.append("None.")
     else:
-        for line in log_lines:
-            lines.append(f"- {line}")
-    lines.extend(["", "Paste this at github.com/McwigglesGIT/Duelbook/issues/new"])
-    return "\n".join(lines) + "\n"
+        for item in log_lines:
+            lines.append("- %s" % item)
+    lines.append("")
+    lines.append("Paste this at github.com/McwigglesGIT/Duelbook/issues/new")
+    return "\n".join(lines)
 
 
-def load_db(path: Path) -> dict:
-    text = path.read_text(encoding="utf-8", errors="replace")
-    assigns = SavedVariablesParser(text).parse()
-    db = assigns.get("DuelBookDB")
-    if not isinstance(db, dict):
-        raise ParseError("DuelBookDB table not found")
-    return db
-
-
-def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Extract a DuelBook bug report from SavedVariables.")
-    parser.add_argument("saved_variables", help="Path to WTF/Account/<ACCOUNT>/SavedVariables/DuelBook.lua")
+def main(argv):
+    parser = argparse.ArgumentParser(description="Print a DuelBook bug report from SavedVariables.")
+    parser.add_argument("path", help="Path to DuelBook.lua SavedVariables")
+    parser.add_argument("--description", default="", help="Optional player description")
     args = parser.parse_args(argv)
-    path = Path(args.saved_variables)
-    if not path.is_file():
-        print(f"File not found: {path}", file=sys.stderr)
+    if not os.path.isfile(args.path):
+        print("File not found: %s" % args.path, file=sys.stderr)
         return 1
-    try:
-        db = load_db(path)
-    except ParseError as exc:
-        print(f"Could not parse {path}: {exc}", file=sys.stderr)
-        return 1
-    sys.stdout.write(format_report(db))
+    db = load_saved_variables(args.path)
+    print(format_report(db, args.description or None))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main(sys.argv[1:]))

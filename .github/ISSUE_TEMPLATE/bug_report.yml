@@ -78,7 +78,7 @@ body:
     id: bug_report
     attributes:
       label: Pasted in-game bug report
-      description: Paste the Markdown export from Options > Copy bug report, `/duelbook bug`, or `python3 tools/extract_bugs.py`.
+      description: In game, open Options > Bugs > Copy bug report, then paste the whole box here. You can also paste `python3 tools/extract_bugs.py` output.
       render: markdown
       placeholder: |
         # DuelBook bug report

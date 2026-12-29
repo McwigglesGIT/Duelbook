@@ -21,3 +21,6 @@ ehthumbs.db
 # Local Lua tooling leftovers
 luac.out
 *.luac
+
+# Luacheck cache
+.luacheckcache
