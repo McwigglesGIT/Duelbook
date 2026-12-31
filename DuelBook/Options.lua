@@ -128,7 +128,11 @@ function ns.SyncEscapeFrames()
   end
   keep[#keep + 1] = top
   for i = 1, #keep do
-    UISpecialFrames[i] = keep[i]
+    -- 0.7.8: only write a slot that actually changes. Writing a name back
+    -- unchanged would still mark that Blizzard entry as coming from DuelBook.
+    if UISpecialFrames[i] ~= keep[i] then
+      UISpecialFrames[i] = keep[i]
+    end
   end
   for i = #UISpecialFrames, #keep + 1, -1 do
     UISpecialFrames[i] = nil

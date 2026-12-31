@@ -32,6 +32,12 @@ local lastAnnounceAt = 0
 local channelId = nil
 local channelFilterOn = false
 
+-- True when the client hid this value from addons (a "secret" value).
+local function Hidden(value)
+  return ns.IsSecret ~= nil and ns.IsSecret(value)
+end
+
+
 local CLASS_FILES = {
   WARRIOR = true, MAGE = true, ROGUE = true, DRUID = true, HUNTER = true,
   SHAMAN = true, PRIEST = true, WARLOCK = true, PALADIN = true,
@@ -455,6 +461,9 @@ local function ChannelChatFilter(_, _, message, _, _, _, _, _, _, channelName)
   if not channelFilterOn then
     return false
   end
+  if Hidden(message) or Hidden(channelName) then
+    return false
+  end
   if type(channelName) == "string" and string.find(channelName, ns.SHARE_CHANNEL, 1, true) then
     return true
   end
@@ -853,13 +862,22 @@ function ns.HandleSharePayload(text, sender)
 end
 
 function ns.HandleShareEvent(event, ...)
+  if Hidden(event) then
+    return
+  end
   if event == "CHAT_MSG_ADDON" then
     local prefix, message, _, sender = ...
+    if Hidden(prefix) or Hidden(message) or Hidden(sender) then
+      return
+    end
     if prefix == ns.SHARE_PREFIX then
       ns.HandleSharePayload(message, sender)
     end
   elseif event == "CHAT_MSG_CHANNEL" then
     local message, sender, _, channelName = ...
+    if Hidden(message) or Hidden(sender) or Hidden(channelName) then
+      return
+    end
     if type(channelName) == "string" and string.find(channelName, ns.SHARE_CHANNEL, 1, true) then
       ns.HandleSharePayload(message, sender)
     elseif type(message) == "string" and string.sub(message, 1, 4) == "DB5|" then

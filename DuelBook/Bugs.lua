@@ -311,7 +311,18 @@ function ns.ClearBugs()
   ns.Print("Captured issues and player reports were cleared.")
 end
 
+local function Hidden(value)
+  return ns.IsSecret ~= nil and ns.IsSecret(value)
+end
+
 local function OnGameError(message)
+  -- A hidden (secret) error message cannot be read by addons. Pass it straight on.
+  if Hidden(message) then
+    if type(previousErrorHandler) == "function" then
+      return previousErrorHandler(message)
+    end
+    return
+  end
   message = tostring(message or "")
   local stack = ReadStack()
   if MentionsDuelBook(message) or MentionsDuelBook(stack) then
@@ -336,6 +347,9 @@ local function InstallErrorHandler()
 end
 
 local function OnBlocked(_, event, blockedAddon, blockedFunc)
+  if Hidden(blockedAddon) or Hidden(event) or Hidden(blockedFunc) then
+    return
+  end
   if blockedAddon ~= addonName and blockedAddon ~= "DuelBook" then
     return
   end

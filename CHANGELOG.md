@@ -1,187 +1,227 @@
 # Changelog
 
-All notable changes to DuelBook are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+## Project overview
 
-DuelBook is in an alpha test season. Ratings shown now reset at the full release.
+**DuelBook** is a duel tracker for World of Warcraft: Forever (client 1.60.1, interface 16001). It records nearby duels from the game's own system messages, rates players with Elo, and shows an all-time public ladder for each level bracket. Ranked Weekly and Leagues are planned and ship locked ("coming soon").
+
+- Repository: https://github.com/McwigglesGIT/Duelbook
+- Author: Moose Yusuf
+- Started: 2026-12-29
+- Built in Lua 5.1 for the Forever client, one tested step at a time.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until the official release, DuelBook runs a test season (`ns.TEST_SEASON = true`): real captured duels update test-season ratings, and fake `/duelbook testduel` rows never change any rating.
+
+## [0.7.8] - 2026-12-30
+
+### Fixed
+
+- **Minimap button jumping out of button bars.** Clicking the DuelBook button inside a minimap button bar such as EllesmereUI moved it back onto the minimap. The click opens the main window, and opening the window re-applied the window settings, which re-anchored the button to its saved angle around the minimap. Refreshing or showing the button no longer moves it. Only a real drag moves it around the minimap, and only while the button still belongs to the minimap. While another addon has moved the button off the minimap, DuelBook leaves its position alone, including on the explicit `/duelbook minimap reset`. Left-click still opens the window and right-click still opens Options.
+- **Errors on hidden ("secret") values.** DuelBook's own bug log recorded `attempt to perform string conversion on a secret string value (execution tainted by 'Duelbook')` from its core event handler. Forever can hide some event values from addons, and comparing or searching such a value throws. The core event handler, the share-message handler, the share channel chat filter, the quiet `/who` chat filter, and the bug capture code now check for hidden values with `issecretvalue` and skip them instead of reading them.
+
+### Added
+
+- `/duelbook selftest` checks that refreshing the minimap button does not move it, and that DuelBook creates no unexpected global variables.
+
+### Notes
+
+- The saved bug log shows the blocked-action notice (`ADDON_ACTION_FORBIDDEN: Invite()`) came from Blizzard's own `/ginvite` slash handler and was attributed to DuelBook. A review of 0.7.7 found no leaked globals, no replaced Blizzard functions other than the chained error handler used for bug capture, and no guild-invite code in DuelBook. The secret-value guards above remove the one taint-related error DuelBook recorded, and the Escape-key list (`UISpecialFrames`) is no longer rewritten where nothing changed. If the notice appears again, the in-game bug list will show whether DuelBook is still named.
 
 ## [0.7.7] - 2026-12-29
 
 ### Fixed
 
-- The recent-duel line sits on its own row above the tab bar, so Ladder, Ranked, and Leagues stay readable.
-- Tabs fit inside the frame. The active tab is a filled faction button with a gold edge. Ranked and Leagues show the padlock to the right of the label.
-- The Notifications count stays inside the frame, at the top-right of that tab.
-- The old top border line, header rule, and zone band are gone. The title is large gold `DuelBook` under the crest, with the zone as a small subtitle.
-- Options and Close sit inside the top-right of the content area. The Horde crest is scaled to fill the shield. Alliance uses the same header and tab layout.
-
-## [0.7.6] - 2026-12-29
+- Window layout on both factions. The recent-duel line has its own row above the tab bar, so the Ladder, Ranked, and Leagues tabs stay readable.
+- Tabs fit inside the frame. The Notifications count stays inside the frame at the top-right of that tab.
+- Options and Close sit inside the top-right of the content area.
 
 ### Changed
 
-- The main window uses the ornate Alliance and Horde frames. The old floating pauldrons are gone.
-- The title is a gold serif `DuelBook` under the crest. The bracket menu uses a chevron texture.
-- Top three ladder rows use gold, silver, and bronze tint, a laurel, and a crown.
-- Ranked and Leagues stay locked, with a padlock and the tooltip `Season 1 coming soon`.
+- The active tab is a filled faction-coloured button with a gold edge. Ranked and Leagues show a padlock to the right of the label.
+- Removed the old top border line, header rule, and zone band. The title is a large gold "DuelBook" under the crest, with the zone as a small subtitle.
+- The Horde crest is scaled to fill the shield. Alliance uses the same header and tab layout.
+
+## [0.7.6] - 2026-12-29
+
+### Added
+
+- Ornate Alliance and Horde window frames, sliced from concept art into banner, side edges, bottom bar, and bottom corners.
+- Gold, silver, and bronze laurels and crowns for the top three ladder rows.
+- A padlock texture and chevron texture for locked tabs and the bracket menu.
+
+### Changed
+
+- The main window uses the ornate faction frames. The floating shoulder pauldrons are gone.
+- The title uses a gold serif font (`MORPHEUS`) when the client has it.
+- Ranked and Leagues stay locked, with the tooltip "Season 1 coming soon".
 - Toasts and Options use the same faction panel colours and frame edges.
-- Schema stays 9. Test season stays on. The recorded Announcer voice lines stay in place.
+- The owner's recorded announcer voice lines replaced the placeholder clips.
 
 ## [0.7.5] - 2026-12-29
 
 ### Added
 
-- `/duelbook selftest` checks saved data, the window, tabs, brackets, options, minimap, notifications, Elo, duel parse, sharing, toast, and sounds. It does not change real duels or ratings.
-- Win and loss toasts with the DuelBook wordmark, the result, and the rating change. Options can hide the banner or its sound.
-- Victory and Defeat sound pickers. Both default to `DuelBook Announcer`. Until recorded lines are added, those files play the synthesized Classic clips.
-- Announcer sounds now use the author's recorded voice lines.
-- `Count only witnessed duels` option. It is off during the test season and turns on at the official release.
-- Save-safety notice if the previous session did not log out cleanly.
+- **Self-test suite.** `/duelbook selftest` checks saved data, the window, tabs, brackets, options, minimap button, notifications, Elo math, duel parsing, sharing, toasts, and sounds. Each check runs in `pcall`, and failures go to the event log and bug list. The test parses duels on a scratch copy and restores the window afterwards.
+- **Duel result toast.** A duel that involves you shows a banner near the top of the screen with the result and your rating change, even when the main window is closed. It can be dragged, paused by hovering, and turned off in Options.
+- **Sound choices.** Victory and Defeat sound pickers with Preview. If a file will not play, DuelBook falls back to a Classic clip, then a built-in sound, then silence.
+- **Save safety.** `PLAYER_LOGOUT` stamps a clean save. If the previous session did not, the next login posts a notice. The last rating snapshots are kept so `/duelbook rebuildratings` can recover.
+- `Store.lua` caps saved duels at 3000. Older rows fold into a per-bracket rating base, so ratings, game counts, and the pair cap stay correct.
+- `Count only witnessed duels` option, off during the test season and on at the official release.
+- Offline test stub that rejects what the Forever client rejects, such as `SetFont` without a flags string.
 
 ### Changed
 
-- Share messages are limited per sender, and incoming fields are checked before a row is saved.
-- Saved duels are capped at 3000. Older rows fold into the rating base so ratings stay the same.
-- Ladder window polish: bracket text on the title row, bare rank marks, text tabs, and a lock glyph on Ranked and Leagues.
-- Offline tests use a stricter client stub. Schema stays 9. Test season stays on.
+- Incoming share messages are limited to 30 per sender per minute, and names, levels, and timestamps are checked before a row is saved.
+- Tighter ladder layout: bracket text on the title row, text tabs, and a lock glyph on Ranked and Leagues.
 
 ## [0.7.4] - 2026-12-29
 
-### Fixed
-
-- The minimap button drag stops when the left mouse button is released, including when a click misses `OnDragStop`.
-
 ### Added
 
-- `/duelbook minimap reset` puts the minimap button back at angle 225.
+- `/duelbook minimap reset` puts the minimap button back at its default angle of 225.
+
+### Fixed
+
+- The minimap button kept following the cursor when the client missed `OnDragStop`, for example when a click opened the main window. Dragging now stops as soon as the left mouse button is released, and small wobbles during a click are ignored.
 
 ## [0.7.3] - 2026-12-29
 
 ### Fixed
 
-- Every `SetFont` call now passes the flags string this client requires. 0.7.2 threw `UI.lua:2872: bad argument #3 to 'SetFont'` while building the window, so `/duelbook show` did nothing.
+- Every `SetFont` call now passes the flags string this client requires. In 0.7.2 the window failed to build with `bad argument #3 to 'SetFont'`, so `/duelbook show` did nothing.
 
 ## [0.7.2] - 2026-12-29
 
 ### Added
 
-- Public level brackets: 10-19, 20-29, 30-39, 40-49, 50-59, and 60. Both players must be in the same bracket. Levels below 10 never count.
-- Each bracket has its own all-time public ladder. Ladder and Recent open on the player's own bracket.
-- Horde and Alliance faction themes with matching pauldron art. Neutral uses gold/bronze and no pauldrons.
-- Ranked and Leagues tabs, visible but greyed with a Soon tag.
+- **Level brackets** for the public ladder: 10-19, 20-29, 30-39, 40-49, 50-59, and 60. A duel counts only when both players are in the same bracket, and levels below 10 never count. Each bracket has its own all-time ladder.
+- A bracket dropdown. Ladder and Recent open on the player's own bracket, and a level-up into a new bracket posts a notification.
+- **Faction themes.** Auto follows the player's faction. Horde uses blood-red accents and Horde pauldrons, Alliance uses royal blue with Alliance pauldrons, and Neutral uses gold and bronze.
+- Locked Ranked and Leagues tabs behind `FEATURE_RANKED` and `FEATURE_LEAGUES`.
 
 ### Changed
 
-- Public and rated Elo start at 1500. K is 40 for the first 19 counted games, then 24, or 16 from 2200. Provisional ratings show a muted `?`.
-- Only the first 3 counted public duels per pair per server day change ratings.
-- `/duelbook list` uses the player's own bracket. `/duelbook testduel 25` saves a TEST row in 20-29.
-- `/duelbook rated`, `signup`, `withdraw`, `resettime`, and `match` reply that Ranked Weekly is coming soon.
-- Schema version 9 rebuilds test-season ratings onto the 1500 scale. Test season stays on.
+- **Elo tuning.** Public and rated ratings start at 1500. The K-factor is 40 for a player's first 19 counted games (provisional, shown with a muted "?"), then 24, or 16 once the rating is 2200 or higher.
+- Only the first 3 counted public duels per pair per server day change ratings. Later duels are saved with the reason "daily pair cap".
+- Schema 9 rebuilds test-season ratings from duel history onto the 1500 scale. Older saved duels migrate as bracket 60.
+- Share payloads include the bracket. Older payloads without one count only when both levels are 60.
 
 ## [0.7.1] - 2026-12-29
 
 ### Added
 
-- Notifications tab for addon notices. Chat stays for slash-command answers. Unread notices show a badge on the tab, minimap button, and cog.
-- Round minimap button in `Minimap.lua`. Left-click toggles the window, right-click opens Options, and `/duelbook minimap` shows or hides it.
-- Version check on share hello and duel messages. A newer peer version notifies once per session and offers the project link.
-- `/duelbook notifications` to open the Notifications tab.
+- A round minimap button in its own `Minimap.lua`, with no external library. Left-click opens the window, right-click opens Options, dragging moves it around the minimap, and unread notifications show as a badge.
+- A **Notifications** tab. Addon notices are stored there instead of filling the chat window. Chat still answers slash commands.
+- A version check on shared hello and duel messages. A newer peer version notifies once per session and offers the project link.
 
 ### Changed
 
-- Flattened the main window: chamfered outer corners, fewer nested borders, flat rows, and underlined tabs.
-- Closed the open rated queue. The Rated tab shows the rated ladder and a moderator-run championship card. Sign-up, withdraw, challenge, and matchmaking stay off.
-- Schema version 7. Saved data from earlier versions is kept. Test season stays on.
+- Flatter window: chamfered outer corners, fewer nested borders, flat rows, and underlined tabs.
+- The open rated queue is closed. The Rated tab shows a championship card and the rated ladder, and rated sign-up commands say it is handled by moderators.
 
 ## [0.7.0] - 2026-12-29
 
 ### Added
 
-- Options window (`/duelbook options` or `/duelbook config`) with Window, Alerts, Share, Bugs, and About sections.
-- In-game bug capture for DuelBook errors, blocked actions, and player reports. A red dot on the options cog marks issues captured this session.
-- Copy-to-issue export from Options > Copy bug report, `/duelbook bug [text]`, and `tools/extract_bugs.py` for SavedVariables files.
-- Faction theming (Auto / Horde / Alliance / Neutral) and original pauldron art on the main window.
-- `/duelbook bugs`, `/duelbook bugs clear confirm`, and `/duelbook debug throw`.
-
-### Changed
-
-- Match found can play a sound and flash the client icon, both controlled from Options.
-- Schema version 6. Saved data from earlier versions is kept. Test season stays on.
+- **Options window** with window scale, opacity, position lock, minimap button, decorations, faction theme, alerts, sharing, and bug tools.
+- **Bug tracking** in `Bugs.lua`. Errors from DuelBook's own handlers, the chained global error handler (only when the message or stack mentions DuelBook), and blocked-action events are saved with version, client build, stack, and recent log lines. Identical errors increase a count.
+- Player bug reports and a copy box with a Markdown report. `tools/extract_bugs.py` reads the same records from a SavedVariables file, and a GitHub bug-report form was added.
+- Shoulder armour art on the top corners of the window, with a toggle.
 
 ## [0.6.1] - 2026-12-29
 
 ### Changed
 
-- Redesigned the main window: charcoal panels, amber accent, aligned ladder columns, rank insignia, and custom scroll gutters that no longer cover rows.
-- Split Recent Duels onto its own bottom tab. Public Ladder now shows a Latest card and an Open Rated button.
-- Rated tab uses the same card layout, gold primary action, status strip, and My match card.
-- Window refreshes live counts, countdown, ladder, recent duels, and match status while it is open.
+- Window redesign built from shared helpers for panels, borders, headers, column headers, rows, tabs, and scroll gutters.
+- Ladder columns line up across the full width, with right-aligned numbers.
+- Custom scroll gutters sit outside the rows, so scroll buttons no longer cover them.
+- Rank emblems from rating bands, with gold, silver, and bronze rings for the top three.
+- Recent Duels shows a status badge, winner, loser, time, and rating change.
 
-### Notes
+### Fixed
 
-- Addon behaviour outside the window layout is unchanged from 0.6.0.
-- Schema version stays 5. Test season stays on.
+- Removed the large empty area at the bottom of the window, the "[test]" tag glued to winner names, and the extra icons that looked like a second close button.
 
 ## [0.6.0] - 2026-12-29
 
 ### Added
 
-- Automatic rated matchmaking: every client pairs the same sign-up snapshot by rating, with a widening rating gap for players who wait.
-- Match acks, a 15-minute no-result timeout, and a No duel happened cancel.
-- Key binding `Toggle DuelBook window` (`Bindings.xml`).
-- `/duelbook match` to print the current rated match.
+- **Automatic matchmaking** for rated sign-ups (`Match.lua`). Every client builds the same pairs from the shared sign-up list: a snapshot 15 seconds before each 5-minute round, sorted by rating, pairing closest neighbours within a rating gap that widens the longer a player waits.
+- Match acknowledgements, a 15-minute no-result timeout, and a cancel option.
+- A key binding to toggle the DuelBook window (`Bindings.xml`).
 
 ### Changed
 
-- Rated tab polish: status strip, one large primary button, player cards, and a My match panel.
-- Schema version 5. Saved data from earlier versions is kept.
+- Rated tab polish: status strip, one large primary action button, card-style rows, and a "My match" panel.
+- The Report result button re-sends the locally captured result. It never lets a player pick a winner by hand.
+- Schema 5.
 
 ## [0.5.0] - 2026-12-29
 
 ### Added
 
-- Rated tab with daily sign-up, withdraw, and a shared sign-up list.
-- Manual challenges with Accept / Decline. Challenges expire after 2 minutes.
-- Separate rated Elo. A rated result counts only when both duelists report the same winner within 10 minutes.
-- Anti-boost cap: the same pair can earn rated credit at most 3 times between daily resets.
-- Persistent event log (`/duelbook log`).
-- `/duelbook rated`, `/duelbook signup`, `/duelbook withdraw`, and `/duelbook resettime HH:MM`.
-
-### Fixed
-
-- Main window background is a solid fill on Forever's modern UI (step 5b).
-
-## [0.4.0] - 2026-12-29
-
-### Added
-
-- Automatic level lookup from visible units, saved cache, and a quiet `/who` queue.
-- Pending duels wait up to 5 minutes for a missing level.
-- Public Ladder window, minimap button, and `/duelbook commtest`.
-- Public Elo tables split into test-season and release seasons.
+- **Rated tab** with daily sign-up, withdrawal, and a shared sign-up list.
+- Manual challenges with an Accept or Decline pop-up.
+- **Rated Elo**, stored separately from public Elo. A rated result counts only when both duelists are signed up, both are level 60, and both duelists' own clients report the same winner within 10 minutes. Disputed or unconfirmed results do not change ratings.
+- A capped **event log** (last 200 entries) with `/duelbook log`. Handlers run inside `pcall`.
 
 ### Changed
 
-- Schema version 2. Step 3 ratings are copied forward; old tables are kept.
+- Plain version number 0.5.0 in `Core.lua` and the `.toc`.
+- Schema 4.
 
-## [0.3.0] - 2026-12-29
+### Fixed
 
-### Added
+- The step 5b window fix became the only paint path: panels and borders are drawn with solid `CreateTexture` fills, and `SetBackdrop` is not called on plain frames.
 
-- Elo ratings (start 1000, K-factor 32) for counted level-60 duels.
-- Main window with Leaderboard and Recent Duels.
-- Test season flag. Fake `/duelbook testduel` rows do not change ratings.
-- `/duelbook show`, `/duelbook ratings`, `/duelbook rebuildratings`, `/duelbook resetratings confirm`, and `/duelbook resettest confirm`.
+## [Step 5b] - 2026-12-29
 
-## [0.2.0] - 2026-12-29
+### Fixed
 
-### Added
+- The main window was transparent. Forever's modern UI engine removed `SetBackdrop` from plain frames, and the old colour fallback did not paint. The window now draws an opaque fill and border with textures.
 
-- Duel capture from the client's own global strings (`DUEL_WINNER_KNOCKOUT` and `DUEL_WINNER_RETREAT`).
-- Level-60 gate: both players must be confirmed level 60 or the duel is ignored.
-- Saved duel history in `DuelBookDB`.
-- Persistence test (`/duelbook persisttest`) and capture debug commands.
-
-## [0.1.0] - 2026-12-29
+## [Step 5] - 2026-12-29
 
 ### Added
 
-- Addon skeleton, SavedVariables, and `/duelbook`.
+- **Peer-to-peer sharing** (`Comm.lua`). DuelBook announces the player's name, level, and class, and broadcasts recorded duels. The transport is chosen at runtime: addon messages when available, otherwise a hidden custom channel, otherwise sharing stays off.
+- Duel ids built from winner, loser, outcome, and server time rounded to a 60-second window, so two clients that saw the same fight produce the same id. Reports from both duelists mark a duel confirmed; one report marks it unconfirmed.
+- Out-of-order reports rebuild ratings from oldest to newest, so clients converge on the same ladder.
+- **Validation and limits:** at most 4 outgoing messages every 10 seconds, per-sender limits, and checks on message format, version, name length, level range, and duel time.
+- `/duelbook share on` and `/duelbook share off`.
+
+### Changed
+
+- Window polish: title banner, close button, real tab buttons, striped rows, class-coloured names, gold, silver, and bronze rank marks, and `/duelbook scale`.
+
+## [Step 4] - 2026-12-29
+
+### Added
+
+- **Automatic level detection** (`Levels.lua`). Levels are read from the player, target, mouseover, group members, and caches, with a quiet, rate-limited `/who` lookup as a fallback.
+- Pending duels: if a level is unknown when the duel ends, the duel waits up to 5 minutes. Ignored duels store a reason.
+- Public Ladder tab (top 50, scrollable) and Recent Duels with rating changes.
+- A draggable minimap button that opens and closes the window.
+- `/duelbook commtest` checks whether the client can send addon messages.
+
+### Changed
+
+- Ratings moved to `publicElo.alpha` and `publicElo.release`, with `ratedElo` reserved. Schema 2 copies step 3 tables forward without deleting them.
+
+## [Step 3] - 2026-12-29
+
+### Added
+
+- **Elo ratings** (`Rating.lua`), starting at 1000 with K-factor 32.
+- The main window (`UI.lua`) with a leaderboard.
+- The test season flag. Real captured duels update test-season ratings, and fake `testduel` rows never change ratings.
+- `/duelbook show`, `/duelbook ratings`, `/duelbook rebuildratings`, and reset commands.
+
+## [Step 2] - 2026-12-29
+
+### Added
+
+- **Duel capture** (`Capture.lua`). DuelBook listens for system chat lines and matches them against patterns built from the client's own global strings, `DUEL_WINNER_KNOCKOUT` and `DUEL_WINNER_RETREAT`, so it works in any client language instead of relying on hardcoded English.
+- Only duels where both players are level 60 are counted.
+- **SavedVariables** storage in `DuelBookDB`, with a schema version and a persistence marker to confirm data survives `/reload` and a full relog.
+- `/duelbook` slash commands, including `testduel`, `list`, `debug`, and `persisttest`.
+- Hidden ("secret") values from the client are treated as unknown.

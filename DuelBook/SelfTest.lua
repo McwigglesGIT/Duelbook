@@ -300,6 +300,69 @@ function ns.RunSelfTest()
     return true
   end)
 
+  check("refreshing the minimap button does not move it", function()
+    local button = ns.minimapButton
+    if not button or not button.GetPoint or not ns.RefreshMinimapButton then
+      return true
+    end
+    -- Pretend something else (a button bar) placed the button somewhere.
+    local parent = button.GetParent and button:GetParent()
+    if not parent then
+      return true
+    end
+    local p1, rel1, rp1, ox1, oy1 = button:GetPoint(1)
+    button:ClearAllPoints()
+    button:SetPoint("CENTER", parent, "CENTER", 7, 9)
+    local _, _, _, x1, y1 = button:GetPoint(1)
+    ns.RefreshMinimapButton()
+    local _, _, _, x2, y2 = button:GetPoint(1)
+    -- Put the button back where it was before this check.
+    if p1 then
+      button:ClearAllPoints()
+      button:SetPoint(p1, rel1, rp1, ox1, oy1)
+    end
+    if x1 ~= x2 or y1 ~= y2 then
+      error("refresh moved the minimap button")
+    end
+    return true
+  end)
+
+  check("no unexpected DuelBook globals", function()
+    local allowed = {
+      DuelBookDB = true,
+      SlashCmdList = true,
+      SLASH_DUELBOOK1 = true,
+      SLASH_DUELBOOK2 = true,
+      UISpecialFrames = true,
+      BINDING_HEADER_DUELBOOK = true,
+      BINDING_NAME_DUELBOOK_TOGGLE = true,
+      DuelBook_Toggle = true,
+      DuelBookMinimapButton = true,
+      DuelBookMainFrame = true,
+      DuelBookToastFrame = true,
+      DuelBookBracketMenu = true,
+      DuelBookOptionsFrame = true,
+      DuelBookBugReportFrame = true,
+      DuelBookBugCopyFrame = true,
+      DUELBOOK_SECRET = true, -- only exists in the offline test stub
+    }
+    local extra = {}
+    for key, value in pairs(_G) do
+      if type(key) == "string" and not allowed[key] then
+        local lower = string.lower(key)
+        -- A named frame or button is a global on purpose. Anything else is a leak.
+        local isFrame = type(value) == "table" and (type(value.GetObjectType) == "function" or type(value.IsObjectType) == "function" or type(value.SetPoint) == "function")
+        if string.find(lower, "duelbook", 1, true) and not isFrame then
+          extra[#extra + 1] = key
+        end
+      end
+    end
+    if #extra > 0 then
+      error("unexpected globals: " .. table.concat(extra, ", "))
+    end
+    return true
+  end)
+
   check("Notify writes and unread badge updates", function()
     local before = #(ns.db.notifications or {})
     local unread = ns.UnreadNotifications and ns.UnreadNotifications() or 0

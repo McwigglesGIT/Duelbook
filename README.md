@@ -1,68 +1,50 @@
 # DuelBook
 
-Duel ladder for World of Warcraft: Forever. Interface **16001**. Current version **0.7.7**.
+Level-bracket duel tracker for World of Warcraft: Forever (client 1.60.1, interface 16001).
 
-DuelBook records nearby duels and keeps a Public Ladder for each level bracket. Ranked Weekly and Leagues are coming in Season 1.
+This repository currently contains the public duel tracker through 0.7.8: level brackets, faction themes, save safety, duel result toasts, and the ornate window.
 
-## Features
+Until the full release, `ns.TEST_SEASON = true` in `Core.lua`. Real captured public duels update the test-season ladder for their bracket only. Confirmed rated duels update `ratedElo.alpha` only. Fake `/duelbook testduel` rows do not change ratings.
 
-- **Public Ladder** for each level bracket: 10-19, 20-29, 30-39, 40-49, 50-59, and 60. A duel counts only when both players are in the same bracket. Levels below 10 never count.
-- Elo starts at **1500**. Ratings show a `?` while they are provisional, for the first 20 games.
-- Only the first 3 duels between the same pair on a server day change ratings.
-- Victory and defeat banners show the result, the rating change, and play the announcer voice.
-- Ornate Alliance and Horde themes.
-- **Notifications** tab for addon notices.
-- Minimap button: left-click opens the window, right-click opens Options.
-- **Ranked Weekly** and **Leagues** are coming in Season 1. Those tabs stay locked until then.
+Version: `0.7.8`. Public ladders are split by bracket and start at 1500. Ranked Weekly and Leagues stay locked. Test season is still on.
 
 ## Install
 
-### CurseForge app
-
-1. Open the CurseForge app and pick **WoW: Forever**.
-2. Search for **DuelBook** and install it.
-3. Fully restart the game.
-
-### Manual
-
-1. Download the release zip.
-2. Put the `DuelBook` folder in `World of Warcraft/_forever_/Interface/AddOns`.
-3. You should have `World of Warcraft/_forever_/Interface/AddOns/DuelBook/DuelBook.toc`.
-4. Fully restart the game. On the character screen, open **AddOns** and enable DuelBook.
-
-## Commands
-
-`/duelbook` and `/dbook` are the same command.
-
-| Command | What it does |
-| --- | --- |
-| `/duelbook` | Show the command list |
-| `/duelbook selftest` | Run the in-game checks |
-| `/duelbook minimap reset` | Put the minimap button back at its default spot |
-| `/duelbook notifications` | Open the Notifications tab |
-
-## Good to know
-
-- Saved data stays on your PC. There is no DuelBook server.
-- DuelBook never touches gold or trades.
-- This is a test season. Ratings shown now reset at the official launch.
-
-## Bug reports
-
-Open the [Issues](https://github.com/McwigglesGIT/Duelbook/issues) tab and use the bug report form.
-
-In game, open Options, then **Copy bug report**, and paste that text into the form. If BugSack captured a Lua error, paste that text as well. Include the DuelBook version, the Forever client build, and what you were doing.
-
-## For developers
-
-Developer notes are in [`docs/`](docs/). Offline Lua 5.1 tests and luacheck live in [`tools/`](tools/) and run in GitHub Actions.
-
-From the repo root:
+Copy the `DuelBook` folder into:
 
 ```
-luacheck DuelBook tools
-lua tools/test_step11.lua
-lua tools/test_setfont.lua
+World of Warcraft/_forever_/Interface/AddOns/
 ```
 
-The drop-in addon folder is `DuelBook/`.
+You should end up with:
+
+```
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/DuelBook.toc
+World of Warcraft/_forever_/Interface/AddOns/DuelBook/Media/Horde-Pauldron-Left.tga
+```
+
+Restart the client after the first install, and whenever a new file is added. New or changed sound files also need a full client restart. Later Lua edits need `/reload`.
+
+## Notes
+
+- Step 2: [docs/STEP2.md](docs/STEP2.md)
+- Step 3: [docs/STEP3.md](docs/STEP3.md)
+- Step 4: [docs/STEP4.md](docs/STEP4.md)
+- Step 5: [docs/STEP5.md](docs/STEP5.md)
+- Step 5b window fix: [docs/STEP5b.md](docs/STEP5b.md)
+- Rated tab: [docs/STEP6.md](docs/STEP6.md)
+- Matchmaking: [docs/STEP7.md](docs/STEP7.md)
+- Window redesign: [docs/STEP7b.md](docs/STEP7b.md)
+- Options and bugs: [docs/STEP8.md](docs/STEP8.md)
+- Window cleanup: [docs/STEP9.md](docs/STEP9.md)
+- Level brackets, faction themes, and Elo tuning: [docs/STEP10.md](docs/STEP10.md)
+- Hardening, window polish, and duel toasts: [docs/STEP11.md](docs/STEP11.md)
+- Ornate faction window: [docs/STEP12.md](docs/STEP12.md)
+- Window layout hotfix: [docs/STEP13.md](docs/STEP13.md)
+- Release checklist: [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md)
+- Changelog: [CHANGELOG.md](CHANGELOG.md) (full history) and [docs/CHANGELOG.md](docs/CHANGELOG.md)
+- Horde ladder mock: [docs/ui-0.7.7-horde.png](docs/ui-0.7.7-horde.png)
+- Alliance ladder mock: [docs/ui-0.7.7-alliance.png](docs/ui-0.7.7-alliance.png)
+- Horde empty bracket mock: [docs/ui-0.7.7-horde-empty.png](docs/ui-0.7.7-horde-empty.png)
+- Toast mock: [docs/ui-0.7.6-toasts.png](docs/ui-0.7.6-toasts.png)
+- Bug extractor: `python3 tools/extract_bugs.py path/to/DuelBook.lua`

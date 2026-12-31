@@ -186,7 +186,7 @@ DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.7", ns.VERSION == "0.7.7")
+check("version is 0.7.8", ns.VERSION == "0.7.8")
 check("victory sound defaults to announcer", DuelBookDB.settings.victorySound == "announcer")
 check("defeat sound defaults to announcer", DuelBookDB.settings.defeatSound == "announcer")
 check("banner starts on", DuelBookDB.settings.showDuelBanner ~= false)

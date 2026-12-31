@@ -10,6 +10,7 @@
 -- Step 8: options window, bug capture, and 0.7.0.
 -- Step 9: 0.7.1 layout cleanup, notifications, and the closed rated queue.
 -- Step 10: 0.7.2 public level brackets, faction themes, and Elo tuning. Rated stays level 60.
+-- 0.7.8 hotfix: the minimap button stays where a button bar puts it, and hidden (secret) event values are skipped.
 -- 0.7.7 hotfix: ticker above the tabs, gold title, larger Horde crest, and the same test-season rules.
 -- 0.7.5: selftest, save safety, storage caps, witnessed-duel setting, and a cleaner window.
 -- 0.7.4 hotfix: minimap button drag stops when the mouse is released, plus /duelbook minimap reset.
@@ -23,8 +24,8 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.7.7"
-ns.VERSION = "0.7.7"
+ns.ADDON_VERSION = "0.7.8"
+ns.VERSION = "0.7.8"
 ns.SCHEMA_VERSION = 9
 ns.NOTIFICATION_MAX = 100
 ns.EVENT_LOG_MAX = 200
@@ -1247,6 +1248,15 @@ frame:RegisterEvent("PLAYER_LOGOUT")
 frame:SetScript("OnEvent", function(_, event, ...)
   ns.SafeHandler("core event", function(ev, ...)
   local arg1 = ...
+  -- 0.7.8: Forever can hide an event's values from addons ("secret" values).
+  -- Comparing or printing one throws "attempt to perform string conversion on a
+  -- secret string value", so skip an event whose name is hidden.
+  if ns.IsSecret and ns.IsSecret(ev) then
+    return
+  end
+  if ev == "ADDON_LOADED" and ns.IsSecret and ns.IsSecret(arg1) then
+    return
+  end
   if ev == "ADDON_LOADED" and arg1 == addonName then
     ns.InitDB()
     if ns.InitRatings then
