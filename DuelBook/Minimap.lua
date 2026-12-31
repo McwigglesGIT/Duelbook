@@ -2,6 +2,8 @@
 -- Round minimap button. No external libraries.
 -- Left-click toggles the main window. Right-click opens Options.
 -- The button sits on a circle around the minimap, including square minimap addons.
+-- 0.7.8: a click or show never repositions the button, and it is left alone while
+-- another addon has moved it off the minimap.
 
 local addonName, ns = ...
 
@@ -56,8 +58,24 @@ local function Radius()
   return (width / 2) + 6
 end
 
+-- True when another addon (a minimap button bar such as EllesmereUI) has moved
+-- the button off the minimap. While that is so, DuelBook leaves its position alone.
+local function OwnedByOtherAddon(button)
+  if not button or not Minimap or type(button.GetParent) ~= "function" then
+    return false
+  end
+  local ok, parent = pcall(button.GetParent, button)
+  if not ok then
+    return false
+  end
+  return parent ~= Minimap
+end
+
 local function PlaceButton(button, angle)
   if not button or not Minimap then
+    return
+  end
+  if OwnedByOtherAddon(button) then
     return
   end
   local rad = math.rad(angle or 225)
@@ -201,6 +219,10 @@ function ns.InitMinimapButton()
     if not Minimap or not Minimap.GetCenter or type(GetCursorPosition) ~= "function" then
       return
     end
+    if OwnedByOtherAddon(self) then
+      StopDrag(self)
+      return
+    end
     local mx, my = Minimap:GetCenter()
     local px, py = GetCursorPosition()
     if type(mx) ~= "number" or type(my) ~= "number" or type(px) ~= "number" or type(py) ~= "number" then
@@ -230,6 +252,10 @@ function ns.InitMinimapButton()
     PlaceButton(self, angle)
   end
   button:SetScript("OnDragStart", function(self)
+    -- Only drag the button around the minimap while it still belongs to the minimap.
+    if OwnedByOtherAddon(self) then
+      return
+    end
     self.isDragging = true
     HideButtonTip()
     self:SetScript("OnUpdate", DragUpdate)
@@ -257,14 +283,9 @@ function ns.RefreshMinimapButton()
   if ns.MinimapHidden() then
     button:Hide()
   else
-    if not button.isDragging then
-      local angle = MinimapSettings().angle
-      if type(angle) ~= "number" or angle ~= angle then
-        angle = 225
-        MinimapSettings().angle = angle
-      end
-      PlaceButton(button, angle)
-    end
+    -- Showing or refreshing the button never moves it. Opening the window from a
+    -- click used to re-anchor it on the minimap, which pulled it out of a button bar.
+    -- Only a drag (or the explicit reset) changes its position.
     button:Show()
   end
 end

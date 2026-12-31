@@ -117,6 +117,9 @@ local function WhoChatFilter(_, _, message)
   if type(message) ~= "string" then
     return false
   end
+  if ns.IsSecret and ns.IsSecret(message) then
+    return false
+  end
   local lower = string.lower(message)
   if string.find(lower, "players found", 1, true) then
     return true
