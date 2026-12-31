@@ -182,7 +182,7 @@ ns.FEATURE_RANKED = true
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.9.1", ns.VERSION == "0.9.1" and ns.ADDON_VERSION == "0.9.1")
+check("version is 0.9.2", ns.VERSION == "0.9.2" and ns.ADDON_VERSION == "0.9.2")
 check("schema is 10", DuelBookDB.schemaVersion == 10)
 check("event log table exists", type(DuelBookDB.eventLog) == "table")
 check("ratedElo.alpha exists", type(DuelBookDB.ratedElo.alpha) == "table")
@@ -494,11 +494,11 @@ check("event log command runs", true)
 SlashCmdList["DUELBOOK"]("debug")
 local sawVersion = false
 for i = 1, #printed do
-  if string.find(printed[i], "Version: 0.9.1", 1, true) then
+  if string.find(printed[i], "Version: 0.9.2", 1, true) then
     sawVersion = true
   end
 end
-check("debug prints version 0.9.1", sawVersion)
+check("debug prints version 0.9.2", sawVersion)
 
 -- resettest clears rated alpha too.
 SlashCmdList["DUELBOOK"]("resettest confirm")

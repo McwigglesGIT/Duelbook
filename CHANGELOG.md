@@ -11,6 +11,35 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until the official release, DuelBook runs a test season (`ns.TEST_SEASON = true`): real captured duels update test-season ratings, and fake `/duelbook testduel` rows never change any rating.
 
+## [0.9.2] - 2026-12-31
+
+### Added
+
+- **League match history.** Each league has a Match history view for the creator and for synced members. Members see it read-only. It lists every decided match with the round, both players, the winner, how it ended (knockout or fled), the server date and time, class-colored names when the class is known, who reported it (own capture or a member's report), and whether the creator later reset it. Reset matches stay in the list marked Reset. The list can be filtered by round.
+- **Match details.** Clicking a match in the bracket opens a small panel with the same details.
+- **History sync.** History is sent in separate LH chunks, so older clients that only understand the bracket snapshot still receive the bracket. Chunks stay within the share size limit and are validated.
+- **History in CSV.** The CSV export adds a history section with the existing columns plus how_ended, winner_class, loser_class, reported_by, and status.
+
+- **Horde crest emblem.** The empty Horde shield at the top of the window now shows an original gold-and-bronze Horde emblem from the new Media/Horde-Emblem.tga file. Alliance keeps the lion painted into its banner.
+
+### Changed
+
+- **Cleaner brackets.** Round columns use names that depend on bracket size (Round 1, Quarterfinals, Semifinals, Final). Connector lines join matches to the next round. The winner is shown in the faction accent with a check, the loser is dimmed, byes are subtle, and pending matches are marked Pending. Each league shows a status line such as "Round 2 of 3, 2 matches left" or "Champion: X".
+- **Paging.** The league list, the create roster, the setup roster, and the bracket can be paged, including a 32-player bracket. Bracket paging moves by four matches so connector pairs stay aligned.
+
+- **Options panel.** Options now uses the same panel tone and gold header as the main window, with a thin gold divider, bordered buttons, an active tab, styled checkboxes, and slider tracks and thumbs in the faction accent. It docks flush against the main window and matches its height.
+- **Smoother controls.** Rows have a subtle alternating tint, softer top-3 colors, and a faction-colored hover. Buttons have hover and pressed states. The Past Seasons button and the bracket dropdown share the bordered button style.
+- **Fades.** The main window, the Options panel, and tab content fade in over about 0.15 seconds. The close button and the Options Back button fade out before hiding. Escape still closes immediately.
+
+### Fixed
+
+- **League list paging.** The league list showed only the first 7 leagues and had no way to reach the rest. It can now be paged.
+- **Large rosters.** Create and setup showed only the first 7 or 8 players. They can now be paged up to 32.
+- **Bracket paging.** Up and Down moved one match at a time, which could split a connector pair, and the next round used the same offset, so later pages could show the wrong next-round matches. Paging now moves by four and the next round follows the matching pair.
+- **Match detail panel.** On clients whose test frames lack SetFrameLevel, opening Leagues could error. The panel now sets its level only when that call exists.
+
+- **Empty Horde shield.** The Horde banner art has no emblem inside the shield. Earlier versions tried to overlay a built-in game texture, but that overlay did not appear in game, so the shield stayed empty. The addon now draws its own emblem texture on top of the shield.
+
 ## [0.9.1] - 2026-12-30
 
 ### Fixed

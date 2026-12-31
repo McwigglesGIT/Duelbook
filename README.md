@@ -2,13 +2,13 @@
 
 Level-bracket duel tracker, seasonal Elo ladder, and custom Leagues for World of Warcraft: Forever (client 1.60.1, interface 16001).
 
-Version: `0.9.1`. Public ladders are split by level bracket, aligned with WoW: Forever's PvP seasons, and start at 1500. **Leagues** is now open. Ranked Weekly stays locked ("coming soon"). Test season (`ns.TEST_SEASON = true`) is still on until official release.
+Version: `0.9.2`. Public ladders are split by level bracket, aligned with WoW: Forever's PvP seasons, and start at 1500. **Leagues** is now open. Ranked Weekly stays locked ("coming soon"). Test season (`ns.TEST_SEASON = true`) is still on until official release.
 
 ## Features
 
 - **Public Ladder by Level Bracket (10-19, 20-29, 30-39, 40-49, 50-59, 60):** Automatic duel capture from the client's own global strings, Elo ratings starting at 1500 (K=40 provisional, K=24 settled, K=16 at 2200+), provisional-opponent scaling so established players don't inflate against brand-new duelists, and a 3-per-day cap per pair.
 - **WoW: Forever PvP Seasons:** Public ladders follow Forever's PvP seasons (starting at Season 1). When a new season begins, each bracket's top 3 are archived in the **Past Seasons** view and ratings soft-reset halfway toward 1500 while keeping lifetime game counts and duel history.
-- **Leagues (Custom Brackets):** Create private single-elimination brackets for 2 to 32 players with automatic byes, one-click target/party roster additions, shuffle, automatic advancement from captured duels (no manual winner picking, no effect on ratings), creator-only match undo, peer-to-peer snapshot syncing, and one-click **CSV export** for Excel or Google Sheets.
+- **Leagues (Custom Brackets):** Create private single-elimination brackets for 2 to 32 players with automatic byes, one-click target/party roster additions, shuffle, automatic advancement from captured duels (no manual winner picking, no effect on ratings), creator-only match undo, peer-to-peer snapshot syncing, and one-click **CSV export** for Excel or Google Sheets. In 0.9.2 the bracket shows named round columns, connector lines, the winner in the faction color with a check, dimmed losers, byes, and pending matches, plus a status line such as "Round 2 of 3, 2 matches left" or "Champion: X". **Match history** lists every decided duel, including matches the creator later reset, and is shared with synced members as read-only. Click a match to see its details. The CSV export includes that history.
 - **Ornate Faction UI & Notifications:** Alliance and Horde themes, duel result banners with optional audio, and a dedicated Notifications tab.
 
 ## Commands

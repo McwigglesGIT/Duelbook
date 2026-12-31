@@ -289,22 +289,10 @@ function ns.PruneLeagues()
 end
 
 function ns.LeagueStatusText(league)
-  if type(league) ~= "table" then
-    return ""
+  if ns.LeagueProgressText then
+    return ns.LeagueProgressText(league)
   end
-  if league.status == "setup" then
-    return "Setting up"
-  end
-  if league.status == "active" then
-    return "Round " .. tostring(league.currentRound or 1)
-  end
-  if league.status == "finished" then
-    return "Finished"
-  end
-  if league.status == "cancelled" then
-    return "Cancelled"
-  end
-  return tostring(league.status or "")
+  return ""
 end
 
 function ns.CreateLeague(name, initialPlayers)
@@ -698,7 +686,8 @@ function ns.DeleteLeague(leagueId)
 end
 
 -- Internal: apply a verified match result to a creator-owned league.
-local function ApplyMatchResult(league, roundIndex, matchIndex, winner, outcome, stamp)
+local RecordHistory, MarkHistoryReset
+local function ApplyMatchResult(league, roundIndex, matchIndex, winner, outcome, stamp, source, reporter)
   local roundMatches = league.rounds and league.rounds[roundIndex]
   local match = roundMatches and roundMatches[matchIndex]
   if not match or match.winner then
@@ -710,6 +699,7 @@ local function ApplyMatchResult(league, roundIndex, matchIndex, winner, outcome,
   match.winner = winCanon
   match.resultType = outcome
   match.decidedAt = stamp or Now()
+  RecordHistory(league, roundIndex, matchIndex, match, winCanon, outcome, match.decidedAt, source or "capture", reporter or league.creator)
 
   local me = PlayerName()
   if roundIndex >= league.totalRounds then
@@ -792,7 +782,7 @@ function ns.OnCapturedLeagueDuel(winner, loser, outcome, stamp)
       if r and m then
         matchedAny = true
         if ns.IsLeagueCreator(league) then
-          ApplyMatchResult(league, r, m, winner, outcome, stamp)
+          ApplyMatchResult(league, r, m, winner, outcome, stamp, "capture", PlayerName() or league.creator)
         else
           local me = PlayerName() or ""
           ns.BroadcastLeagueMatchReport(league.id, r, m, winner, loser, outcome, stamp, me)
@@ -815,6 +805,9 @@ local function ClearDownstreamSlot(league, roundIndex, matchIndex, slotKey)
   end
   match[slotKey] = nil
   if match.winner then
+    if match.resultType ~= "bye" then
+      MarkHistoryReset(league, roundIndex, matchIndex)
+    end
     match.winner = nil
     match.resultType = nil
     match.decidedAt = nil
@@ -850,6 +843,7 @@ function ns.ResetLeagueMatch(leagueId, roundIndex, matchIndex)
     return false, "Bye slots cannot be reset."
   end
 
+  MarkHistoryReset(league, roundIndex, matchIndex)
   match.winner = nil
   match.resultType = nil
   match.decidedAt = nil
@@ -1148,6 +1142,9 @@ function ns.BroadcastLeagueSnapshot(league)
   for i = 1, #chunks do
     ns.QueueShare(chunks[i])
   end
+  if ns.BroadcastLeagueHistory then
+    ns.BroadcastLeagueHistory(league)
+  end
   return true
 end
 
@@ -1273,7 +1270,14 @@ function ns.HandleLeagueSnapshotChunk(msg, sender)
     return false
   end
   parsed.syncedAt = now
+  if existing and type(existing.history) == "table" then
+    parsed.history = existing.history
+    parsed.historySeq = existing.historySeq
+  end
   store.byId[id] = parsed
+  if ns.AttachPendingHistory then
+    ns.AttachPendingHistory(parsed)
+  end
   ns.PruneLeagues()
   NotifyMemberChanges(existing, parsed)
   if ns.RefreshUI then
@@ -1371,7 +1375,7 @@ function ns.HandleLeagueMatchReport(msg, sender)
     end
   end
 
-  return ApplyMatchResult(league, r, m, winner, outcome, stamp)
+  return ApplyMatchResult(league, r, m, winner, outcome, stamp, "report", senderName)
 end
 
 -- CSV Export ---------------------------------------------------------------
@@ -1425,6 +1429,38 @@ function ns.ExportLeagueCSV(leagueId)
       end
     end
   end
+  lines[#lines + 1] = ""
+  lines[#lines + 1] = "league,round,match,player1,player2,winner,result_type,decided_at_server_time,how_ended,winner_class,loser_class,reported_by,status"
+  local hist = type(league.history) == "table" and league.history or {}
+  for i = 1, #hist do
+    local e = hist[i]
+    local reported = e.reporter or ""
+    if e.source == "capture" then
+      reported = "Own capture"
+      if e.reporter and e.reporter ~= "" then
+        reported = "Own capture (" .. e.reporter .. ")"
+      end
+    elseif reported ~= "" then
+      reported = "Report by " .. reported
+    else
+      reported = "Member report"
+    end
+    lines[#lines + 1] = table.concat({
+      EscapeCsv(league.name),
+      EscapeCsv(e.round),
+      EscapeCsv(e.match),
+      EscapeCsv(e.p1 or ""),
+      EscapeCsv(e.p2 or ""),
+      EscapeCsv(e.winner or ""),
+      EscapeCsv(e.outcome or ""),
+      EscapeCsv(e.stamp or ""),
+      EscapeCsv(e.outcome or ""),
+      EscapeCsv(e.winnerClass or ""),
+      EscapeCsv(e.loserClass or ""),
+      EscapeCsv(reported),
+      EscapeCsv(e.reset and "Reset" or "Decided"),
+    }, ",")
+  end
   return table.concat(lines, "\n")
 end
 
@@ -1450,6 +1486,359 @@ end
 function ns.OnLeaguesLogin()
   EnsureLeaguesDB()
   ns.PruneLeagues()
+end
+
+
+-- 0.9.2 match history -------------------------------------------------------
+-- Every decided match is kept, including matches the creator later reset.
+-- History is synced to members in separate LH chunks so older clients,
+-- which only understand the LS snapshot, keep receiving the bracket.
+
+ns.LEAGUE_HISTORY_MAX = 120
+
+local function ClassOf(name)
+  if ns.GetClass and name then
+    local c = ns.GetClass(name)
+    if type(c) == "string" and c ~= "" and string.len(c) <= 16 then
+      return c
+    end
+  end
+  return nil
+end
+
+RecordHistory = function(league, roundIndex, matchIndex, match, winner, outcome, stamp, source, reporter)
+  if type(league.history) ~= "table" then
+    league.history = {}
+  end
+  local loser = NamesMatch(match.p1, winner) and match.p2 or match.p1
+  local entry = {
+    round = roundIndex,
+    match = matchIndex,
+    p1 = match.p1,
+    p2 = match.p2,
+    winner = winner,
+    loser = loser,
+    outcome = outcome,
+    stamp = stamp or Now(),
+    winnerClass = ClassOf(winner),
+    loserClass = ClassOf(loser),
+    source = source or "capture",
+    reporter = reporter or league.creator,
+    reset = false,
+  }
+  league.history[#league.history + 1] = entry
+  while #league.history > ns.LEAGUE_HISTORY_MAX do
+    table.remove(league.history, 1)
+  end
+end
+
+MarkHistoryReset = function(league, roundIndex, matchIndex)
+  if type(league.history) ~= "table" then
+    return
+  end
+  for i = #league.history, 1, -1 do
+    local e = league.history[i]
+    if e.round == roundIndex and e.match == matchIndex and not e.reset then
+      e.reset = true
+      e.resetAt = Now()
+      return
+    end
+  end
+end
+
+function ns.GetLeagueHistory(league, roundFilter)
+  local out = {}
+  if type(league) ~= "table" or type(league.history) ~= "table" then
+    return out
+  end
+  for i = 1, #league.history do
+    local e = league.history[i]
+    if not roundFilter or roundFilter == 0 or e.round == roundFilter then
+      out[#out + 1] = e
+    end
+  end
+  return out
+end
+
+function ns.GetLeagueMatchHistory(league, roundIndex, matchIndex)
+  local out = {}
+  if type(league) ~= "table" or type(league.history) ~= "table" then
+    return out
+  end
+  for i = 1, #league.history do
+    local e = league.history[i]
+    if e.round == roundIndex and e.match == matchIndex then
+      out[#out + 1] = e
+    end
+  end
+  return out
+end
+
+function ns.LeagueRoundName(roundIndex, totalRounds)
+  roundIndex = tonumber(roundIndex) or 0
+  totalRounds = tonumber(totalRounds) or 0
+  local left = totalRounds - roundIndex
+  if totalRounds > 0 and left == 0 then
+    return "Final"
+  end
+  if left == 1 then
+    return "Semifinals"
+  end
+  if left == 2 then
+    return "Quarterfinals"
+  end
+  return "Round " .. tostring(roundIndex)
+end
+
+function ns.LeagueProgressText(league)
+  if type(league) ~= "table" then
+    return ""
+  end
+  if league.status == "setup" then
+    return "Setting up  ·  " .. tostring(#(league.players or {})) .. " players"
+  end
+  if league.status == "cancelled" then
+    return "Cancelled"
+  end
+  if league.status == "finished" then
+    return "Champion: " .. tostring(league.champion or "unknown")
+  end
+  if league.status ~= "active" then
+    return tostring(league.status or "")
+  end
+  local round = league.currentRound or ComputeCurrentRound(league)
+  local total = league.totalRounds or #(league.rounds or {})
+  local left = 0
+  local rm = league.rounds and league.rounds[round]
+  if type(rm) == "table" then
+    for m = 1, #rm do
+      if rm[m] and not rm[m].winner then
+        left = left + 1
+      end
+    end
+  end
+  local word = left == 1 and " match left" or " matches left"
+  return "Round " .. tostring(round) .. " of " .. tostring(total) .. ", " .. tostring(left) .. word
+end
+
+local HISTORY_OUTCOMES = { knockout = true, fled = true }
+
+function ns.SerializeLeagueHistory(league)
+  local rows = {}
+  local hist = type(league.history) == "table" and league.history or {}
+  for i = 1, #hist do
+    local e = hist[i]
+    rows[#rows + 1] = table.concat({
+      tostring(e.round or 0),
+      tostring(e.match or 0),
+      EscapeToken(e.p1 or ""),
+      EscapeToken(e.p2 or ""),
+      EscapeToken(e.winner or ""),
+      EscapeToken(e.outcome or ""),
+      tostring(e.stamp or 0),
+      EscapeToken(e.winnerClass or ""),
+      EscapeToken(e.loserClass or ""),
+      EscapeToken(e.source or ""),
+      EscapeToken(e.reporter or ""),
+      e.reset and "1" or "0",
+      tostring(e.resetAt or 0),
+    }, ",")
+  end
+  return table.concat(rows, ";")
+end
+
+function ns.DeserializeLeagueHistory(raw)
+  local out = {}
+  if type(raw) ~= "string" then
+    return nil
+  end
+  if raw == "" then
+    return out
+  end
+  if string.len(raw) > 12000 then
+    return nil
+  end
+  local parts = SplitChar(raw, ";")
+  if #parts > ns.LEAGUE_HISTORY_MAX then
+    return nil
+  end
+  for i = 1, #parts do
+    local f = SplitChar(parts[i], ",")
+    if #f < 13 then
+      return nil
+    end
+    local r = tonumber(f[1])
+    local m = tonumber(f[2])
+    local p1 = ValidPlayerName(UnescapeToken(f[3]))
+    local p2 = ValidPlayerName(UnescapeToken(f[4]))
+    local winner = ValidPlayerName(UnescapeToken(f[5]))
+    local outcome = UnescapeToken(f[6])
+    local stamp = tonumber(f[7])
+    local wc = UnescapeToken(f[8])
+    local lc = UnescapeToken(f[9])
+    local source = UnescapeToken(f[10])
+    local reporter = UnescapeToken(f[11])
+    if not r or not m or r < 1 or r > 5 or m < 1 or m > 16 then
+      return nil
+    end
+    if not p1 or not p2 or not winner or not HISTORY_OUTCOMES[outcome] then
+      return nil
+    end
+    if not (NamesMatch(winner, p1) or NamesMatch(winner, p2)) then
+      return nil
+    end
+    if source ~= "capture" and source ~= "report" then
+      return nil
+    end
+    if string.len(wc) > 16 or string.len(lc) > 16 then
+      return nil
+    end
+    out[#out + 1] = {
+      round = r,
+      match = m,
+      p1 = p1,
+      p2 = p2,
+      winner = winner,
+      loser = NamesMatch(winner, p1) and p2 or p1,
+      outcome = outcome,
+      stamp = stamp or 0,
+      winnerClass = wc ~= "" and wc or nil,
+      loserClass = lc ~= "" and lc or nil,
+      source = source,
+      reporter = reporter,
+      reset = f[12] == "1",
+      resetAt = (tonumber(f[13]) or 0) > 0 and tonumber(f[13]) or nil,
+    }
+  end
+  return out
+end
+
+local historyBuffers = {}
+local pendingHistory = {}
+
+function ns.EncodeLeagueHistoryChunks(league)
+  if type(league) ~= "table" or not league.id then
+    return {}
+  end
+  local raw = ns.SerializeLeagueHistory(league)
+  local maxLen = ns.SHARE_MAX_LEN or 200
+  local prefixSample = table.concat({
+    "DB5", tostring(ns.SHARE_VERSION or 1), "LH", tostring(league.id),
+    tostring(league.seq or 1), "99", "99", tostring(league.creator or ""), "",
+  }, "|")
+  local budget = maxLen - string.len(prefixSample)
+  if budget < 20 then
+    budget = 20
+  end
+  local total = math.max(1, math.ceil(string.len(raw) / budget))
+  if total > 60 then
+    return {}
+  end
+  local chunks = {}
+  for part = 1, total do
+    chunks[part] = table.concat({
+      "DB5", tostring(ns.SHARE_VERSION or 1), "LH", tostring(league.id),
+      tostring(league.seq or 1), tostring(part), tostring(total),
+      tostring(league.creator or ""), string.sub(raw, (part - 1) * budget + 1, part * budget),
+    }, "|")
+  end
+  return chunks
+end
+
+function ns.BroadcastLeagueHistory(league)
+  if not league or not ns.IsLeagueCreator(league) or not ns.QueueShare then
+    return false
+  end
+  local chunks = ns.EncodeLeagueHistoryChunks(league)
+  for i = 1, #chunks do
+    ns.QueueShare(chunks[i])
+  end
+  return #chunks > 0
+end
+
+function ns.HandleLeagueHistoryChunk(msg, sender)
+  if type(msg) ~= "table" then
+    return false
+  end
+  local senderName = ValidPlayerName(sender)
+  local creatorName = ValidPlayerName(msg.creator)
+  if not senderName or not creatorName or not NamesMatch(senderName, creatorName) then
+    return false
+  end
+  local id = msg.leagueId
+  local seq = tonumber(msg.seq)
+  local part = tonumber(msg.part)
+  local total = tonumber(msg.total)
+  if type(id) ~= "string" or id == "" or string.len(id) > 32 then
+    return false
+  end
+  if not seq or seq < 1 or not part or not total or part < 1 or part > total or total > 60 then
+    return false
+  end
+  if type(msg.chunk) ~= "string" then
+    return false
+  end
+  local store = EnsureLeaguesDB()
+  local existing = store.byId[id]
+  if existing and ns.IsLeagueCreator(existing) then
+    return false
+  end
+  if existing and not NamesMatch(existing.creator, senderName) then
+    return false
+  end
+  local key = string.lower(senderName) .. ":" .. id .. ":" .. tostring(seq)
+  local buf = historyBuffers[key]
+  if not buf then
+    buf = { total = total, parts = {}, count = 0 }
+    historyBuffers[key] = buf
+  end
+  if buf.total ~= total then
+    historyBuffers[key] = nil
+    return false
+  end
+  if not buf.parts[part] then
+    buf.parts[part] = msg.chunk
+    buf.count = buf.count + 1
+  end
+  if buf.count < total then
+    return true
+  end
+  local pieces = {}
+  for i = 1, total do
+    if not buf.parts[i] then
+      return false
+    end
+    pieces[i] = buf.parts[i]
+  end
+  historyBuffers[key] = nil
+  local parsed = ns.DeserializeLeagueHistory(table.concat(pieces, ""))
+  if not parsed then
+    return false
+  end
+  if existing and (existing.seq or 0) == seq then
+    existing.history = parsed
+    existing.historySeq = seq
+  elseif existing and (existing.seq or 0) > seq then
+    return false
+  else
+    pendingHistory[id] = { seq = seq, history = parsed, creator = senderName }
+  end
+  if ns.RefreshUI then
+    ns.RefreshUI()
+  end
+  return true
+end
+
+function ns.AttachPendingHistory(league)
+  if type(league) ~= "table" then
+    return
+  end
+  local pending = pendingHistory[league.id]
+  if pending and pending.seq == league.seq and NamesMatch(pending.creator, league.creator) then
+    league.history = pending.history
+    league.historySeq = pending.seq
+    pendingHistory[league.id] = nil
+  end
 end
 
 ns._leaguesAddonName = addonName

@@ -1,4 +1,4 @@
--- Offline tests for DuelBook 0.9.1 header and toolbar layout.
+-- Offline tests for DuelBook 0.9.2 header and toolbar layout.
 
 local failed = 0
 local passed = 0
