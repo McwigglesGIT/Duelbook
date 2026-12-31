@@ -303,6 +303,22 @@ local function MakeLabel(parent, fontObject, size)
   return label
 end
 
+-- Keep a label on one line inside a fixed width.
+function ns.BoundUILabel(label, width, height)
+  if not label then
+    return
+  end
+  if label.SetWidth then
+    label:SetWidth(width)
+  end
+  if label.SetHeight then
+    label:SetHeight(height or 16)
+  end
+  if label.SetWordWrap then
+    label:SetWordWrap(false)
+  end
+end
+
 local function ColorLabel(label, r, g, b)
   if label and label.SetTextColor then
     label:SetTextColor(r, g, b)
@@ -2285,7 +2301,11 @@ local function ShowNotifyTab(frame)
   for i = 1, NOTIFY_ROWS do
     local row = frame.notifyRows and frame.notifyRows[i]
     local note = notes[#notes - i + 1]
-    if row and note then
+    local limit = 11
+    if ns.newerVersion then
+      limit = 10
+    end
+    if row and note and i <= limit then
       row.alt = (i % 2) == 0
       PaintRow(row, false)
       local r, g, b = KindColor(note.kind)
@@ -2356,7 +2376,7 @@ local function ShowRecentTab(frame)
   frame.ladderPanel:Hide()
   frame.recentPanel:Show()
   frame.ladderTitle:Hide()
-  frame.recentTitle:Show()
+  frame.recentTitle:Hide()
   if frame.recentHeader then
     frame.recentHeader:Show()
   end
@@ -2752,7 +2772,65 @@ local function RefreshHeader(frame)
     SetTextIf(frame.seasonText, "")
     frame.seasonText:Hide()
   end
-  SetTextIf(header.sub, status)
+  local fullWidth = WINDOW_W - (PAD * 2)
+  if currentTab == "ladder" and frame.pastSeasonsBtn then
+    local width = fullWidth - 104 - 10
+    local label = header.sub
+    ns.BoundUILabel(label, width, 14)
+    local function measure(text)
+      -- Measure before truncating, using the whole label width.
+      label:SetText(text)
+      local fn = label.GetUnboundedStringWidth or label.GetStringWidth
+      if type(fn) == "function" then
+        local ok, measured = pcall(fn, label)
+        if ok and not (ns.IsSecret and ns.IsSecret(measured)) and type(measured) == "number" and measured > 0 then
+          return measured
+        end
+      end
+      local chars = 0
+      for i = 1, string.len(text) do
+        local b = string.byte(text, i)
+        if b < 128 or b >= 192 then
+          chars = chars + 1
+        end
+      end
+      return chars * 5.5
+    end
+    if measure(status) > width then
+      status = string.gsub(status, "  ·  ", " · ")
+    end
+    if measure(status) > width then
+      status = string.gsub(status, "ratings reset at release", "test ratings")
+    end
+    if measure(status) > width then
+      status = string.gsub(status, " duels today", " today")
+      status = string.gsub(status, "your rank ", "rank ")
+    end
+    while measure(status) > width and string.len(status) > 3 do
+      local base = status
+      if string.sub(base, -3) == "..." then
+        base = string.sub(base, 1, -4)
+      end
+      local cut = string.len(base) - 1
+      while cut > 0 do
+        local b = string.byte(base, cut + 1)
+        if not b or b < 128 or b >= 192 then
+          break
+        end
+        cut = cut - 1
+      end
+      status = string.sub(base, 1, cut) .. "..."
+    end
+    label:SetText(status)
+  else
+    if header.sub.SetWidth then
+      header.sub:SetWidth(fullWidth)
+    end
+    if header.sub.SetWordWrap then
+      header.sub:SetWordWrap(false)
+    end
+    SetTextIf(header.sub, status)
+  end
 end
 
 local function FitWindowHeight(frame, rows)
@@ -2821,6 +2899,14 @@ function ns.RefreshUI()
     ShowPublicLadder(frame)
   end
   if ns.newerVersion and frame.updateBanner and currentTab ~= "notifications" then
+    if frame.updateBanner.ClearAllPoints then
+      frame.updateBanner:ClearAllPoints()
+      if currentTab == "leagues" then
+        frame.updateBanner:SetPoint("TOPRIGHT", frame.header, "TOPRIGHT", 0, -10)
+      else
+        frame.updateBanner:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD, TICKER_BOTTOM + INFO_H + 4)
+      end
+    end
     frame.updateBanner:SetText("A newer DuelBook (" .. tostring(ns.newerVersion) .. ") is available.")
     frame.updateBanner:Show()
   elseif frame.updateBanner and currentTab ~= "notifications" then
@@ -3583,7 +3669,7 @@ function ns.InitUI()
     frame.notifyRows[i] = row
   end
   frame.notifyClear = MakeButton(frame, "Clear", 72, 22, false)
-  frame.notifyClear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -L.PAD, L.TICKER_BOTTOM)
+  frame.notifyClear:SetPoint("TOPRIGHT", frame.header, "TOPRIGHT", 0, -6)
   frame.notifyClear:SetScript("OnClick", function()
     if ns.ClearNotifications then
       ns.ClearNotifications()
@@ -4151,8 +4237,13 @@ end
 -- Past Seasons Archive Panel (0.9.0) ---------------------------------------
 
 BuildPastSeasonsPanel = function(frame, contentTop)
-  frame.pastSeasonsBtn = MakeButton(frame, "Past Seasons", 96, 20, false)
-  frame.pastSeasonsBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -L.PAD, -(L.HEADER_BAND + 12))
+  -- The bracket dropdown owns the title row. This button uses the subtitle row.
+  frame.pastSeasonsBtn = MakeButton(frame, "Past Seasons", 104, 18, false)
+  frame.pastSeasonsBtn:SetPoint("TOPRIGHT", frame.header, "TOPRIGHT", 0, -32)
+  if frame.pastSeasonsBtn.label then
+    frame.pastSeasonsBtn.label:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
+    ColorLabel(frame.pastSeasonsBtn.label, 0.910, 0.765, 0.416)
+  end
   frame.pastSeasonsBtn:SetScript("OnClick", function()
     showingPastSeasons = not showingPastSeasons
     ns.RefreshUI()
@@ -4179,12 +4270,12 @@ BuildPastSeasonsPanel = function(frame, contentTop)
 
   panel.cards = {}
   local cardW = 472
-  local cardH = 112
+  local cardH = 98
   for i = 1, 3 do
     local card = MakePanel(panel, C_CARD[1], C_CARD[2], C_CARD[3], 0.92)
     card:SetWidth(cardW)
     card:SetHeight(cardH)
-    card:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -28 - (i - 1) * (cardH + 8))
+    card:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -26 - (i - 1) * (cardH + 4))
     card.heading = MakeLabel(card, Font("header"), 12)
     card.heading:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -8)
     ColorLabel(card.heading, 0.910, 0.765, 0.416)
@@ -4192,8 +4283,8 @@ BuildPastSeasonsPanel = function(frame, contentTop)
     for p = 1, 3 do
       local row = CreateFrame("Frame", nil, card)
       row:SetWidth(cardW - 20)
-      row:SetHeight(24)
-      row:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -28 - (p - 1) * 26)
+      row:SetHeight(22)
+      row:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -26 - (p - 1) * 23)
       if row.CreateTexture then
         row.laurel = row:CreateTexture(nil, "ARTWORK")
         row.laurel:SetWidth(18)
@@ -4206,6 +4297,7 @@ BuildPastSeasonsPanel = function(frame, contentTop)
       end
       row.text = MakeLabel(row, Font("cell"), 12)
       row.text:SetPoint("LEFT", row, "LEFT", 40, 0)
+      ns.BoundUILabel(row.text, cardW - 68, 16)
       ColorLabel(row.text, C_TEXT[1], C_TEXT[2], C_TEXT[3])
       card.rows[p] = row
     end
@@ -4312,6 +4404,7 @@ function ns.ShowLeagueExportDialog(leagueName, csvText)
 
     dlg.title = MakeLabel(dlg, Font("header"), 14)
     dlg.title:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -14)
+    ns.BoundUILabel(dlg.title, 488, 17)
     ColorLabel(dlg.title, 0.910, 0.765, 0.416)
 
     dlg.hint = MakeLabel(dlg, Font("muted"), 11)
@@ -4403,14 +4496,18 @@ BuildLeaguesPanel = function(frame, contentTop)
     end
     row.nameText = MakeLabel(row, Font("header"), 12)
     row.nameText:SetPoint("TOPLEFT", row, "TOPLEFT", 10, -6)
+    ns.BoundUILabel(row.nameText, 374, 16)
     ColorLabel(row.nameText, C_TEXT[1], C_TEXT[2], C_TEXT[3])
 
     row.metaText = MakeLabel(row, Font("muted"), 11)
     row.metaText:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 10, 6)
+    ns.BoundUILabel(row.metaText, 374, 15)
     ColorLabel(row.metaText, C_MUTED[1], C_MUTED[2], C_MUTED[3])
 
     row.statusText = MakeLabel(row, Font("cell"), 11)
     row.statusText:SetPoint("RIGHT", row, "RIGHT", -10, 0)
+    ns.BoundUILabel(row.statusText, 72, 15)
+    Justify(row.statusText, "RIGHT")
     ColorLabel(row.statusText, 0.910, 0.765, 0.416)
 
     row:SetScript("OnClick", function(self)
@@ -4525,6 +4622,7 @@ BuildLeaguesPanel = function(frame, contentTop)
     r:SetPoint("TOPLEFT", createView, "TOPLEFT", 0, -142 - (i - 1) * 24)
     r.label = MakeLabel(r, Font("cell"), 11)
     r.label:SetPoint("LEFT", r, "LEFT", 4, 0)
+    ns.BoundUILabel(r.label, 396, 15)
     r.remBtn = MakeButton(r, "Remove", 62, 18, false)
     r.remBtn:SetPoint("RIGHT", r, "RIGHT", -2, 0)
     r.remBtn:SetScript("OnClick", function()
@@ -4579,10 +4677,12 @@ BuildLeaguesPanel = function(frame, contentTop)
 
   detailView.title = MakeLabel(detailView, Font("header"), 13)
   detailView.title:SetPoint("LEFT", detailView.backBtn, "RIGHT", 8, 0)
+  ns.BoundUILabel(detailView.title, 314, 18)
   ColorLabel(detailView.title, 0.910, 0.765, 0.416)
 
   detailView.sub = MakeLabel(detailView, Font("muted"), 11)
-  detailView.sub:SetPoint("TOPLEFT", detailView, "TOPLEFT", 0, -28)
+  detailView.sub:SetPoint("TOPLEFT", detailView, "TOPLEFT", 0, -30)
+  ns.BoundUILabel(detailView.sub, 484, 15)
   ColorLabel(detailView.sub, C_MUTED[1], C_MUTED[2], C_MUTED[3])
 
   -- Setup controls inside Detail
@@ -4628,6 +4728,7 @@ BuildLeaguesPanel = function(frame, contentTop)
     r:SetPoint("TOPLEFT", setupBox, "TOPLEFT", 0, -32 - (i - 1) * 24)
     r.label = MakeLabel(r, Font("cell"), 11)
     r.label:SetPoint("LEFT", r, "LEFT", 4, 0)
+    ns.BoundUILabel(r.label, 396, 15)
     r.remBtn = MakeButton(r, "Remove", 62, 18, false)
     r.remBtn:SetPoint("RIGHT", r, "RIGHT", -2, 0)
     r.remBtn:SetScript("OnClick", function()
@@ -4680,6 +4781,7 @@ BuildLeaguesPanel = function(frame, contentTop)
   end
   champ.label = MakeLabel(champ, Font("header"), 13)
   champ.label:SetPoint("LEFT", champ, "LEFT", 62, 0)
+  ns.BoundUILabel(champ.label, 400, 18)
   ColorLabel(champ.label, 0.910, 0.765, 0.416)
   champ:Hide()
   bracketBox.champBanner = champ
@@ -4697,6 +4799,8 @@ BuildLeaguesPanel = function(frame, contentTop)
 
   bracketBox.roundLabel = MakeLabel(bracketBox, Font("muted"), 11)
   bracketBox.roundLabel:SetPoint("LEFT", bracketBox.prevRound, "RIGHT", 8, 0)
+  ns.BoundUILabel(bracketBox.roundLabel, 112, 15)
+  Justify(bracketBox.roundLabel, "CENTER")
   ColorLabel(bracketBox.roundLabel, C_MUTED[1], C_MUTED[2], C_MUTED[3])
 
   bracketBox.nextRound = MakeButton(bracketBox, "Next >", 56, 20, false)
@@ -4742,8 +4846,10 @@ BuildLeaguesPanel = function(frame, contentTop)
       card:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -18 - (m - 1) * 56)
       card.p1 = MakeLabel(card, Font("cell"), 11)
       card.p1:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -7)
+      ns.BoundUILabel(card.p1, colW - 68, 15)
       card.p2 = MakeLabel(card, Font("cell"), 11)
       card.p2:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 8, 7)
+      ns.BoundUILabel(card.p2, colW - 68, 15)
       card.resetBtn = MakeButton(card, "Reset", 46, 18, false)
       card.resetBtn:SetPoint("RIGHT", card, "RIGHT", -6, 0)
       card.resetBtn:SetScript("OnClick", function()

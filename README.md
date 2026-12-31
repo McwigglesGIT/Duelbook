@@ -2,7 +2,7 @@
 
 Level-bracket duel tracker, seasonal Elo ladder, and custom Leagues for World of Warcraft: Forever (client 1.60.1, interface 16001).
 
-Version: `0.9.0`. Public ladders are split by level bracket, aligned with WoW: Forever's PvP seasons, and start at 1500. **Leagues** is now open. Ranked Weekly stays locked ("coming soon"). Test season (`ns.TEST_SEASON = true`) is still on until official release.
+Version: `0.9.1`. Public ladders are split by level bracket, aligned with WoW: Forever's PvP seasons, and start at 1500. **Leagues** is now open. Ranked Weekly stays locked ("coming soon"). Test season (`ns.TEST_SEASON = true`) is still on until official release.
 
 ## Features
 

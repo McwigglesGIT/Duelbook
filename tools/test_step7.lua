@@ -171,7 +171,7 @@ ns.FEATURE_RANKED = true
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.9.0", ns.VERSION == "0.9.0")
+check("version is 0.9.1", ns.VERSION == "0.9.1")
 check("schema is 10", DuelBookDB.schemaVersion == 10)
 check("round seconds constant is 300", ns.MATCH_ROUND_SECONDS == 300)
 check("round id aligns to the shared clock", ns.CurrentMatchRound(1700000100) == math.floor(1700000100 / 300))

@@ -24,8 +24,8 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.9.0"
-ns.VERSION = "0.9.0"
+ns.ADDON_VERSION = "0.9.1"
+ns.VERSION = "0.9.1"
 ns.SCHEMA_VERSION = 10
 ns.NOTIFICATION_MAX = 100
 ns.EVENT_LOG_MAX = 200

@@ -11,6 +11,13 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until the official release, DuelBook runs a test season (`ns.TEST_SEASON = true`): real captured duels update test-season ratings, and fake `/duelbook testduel` rows never change any rating.
 
+## [0.9.1] - 2026-12-30
+
+### Fixed
+
+- **Overlapping Public Ladder controls.** The Past Seasons button, which also returns from the Past Seasons view, moved from the title row to the right end of the subtitle row. The level-bracket dropdown now has the title row to itself, and the subtitle is shortened before it can reach the button.
+- **Other overlapping text and controls.** Long league and player names are now kept on one line so they do not run into nearby buttons or status labels in Leagues and the CSV export dialog. Recent no longer repeats its title over the column headers. The Notifications Clear button moved to the right end of the title row, away from the notification list, and notification rows no longer run under the update notice. On Leagues, the update notice appears at the right end of the title row. The Past Seasons cards now fit inside the window when three past seasons are shown.
+
 ## [0.9.0] - 2026-12-30
 
 ### Added
