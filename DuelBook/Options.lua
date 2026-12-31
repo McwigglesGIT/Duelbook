@@ -78,6 +78,7 @@ local function Button(parent, text, w, h, primary)
   local button = CreateFrame("Button", nil, parent)
   button:SetWidth(w)
   button:SetHeight(h)
+  button.primary = primary and true or false
   if button.CreateTexture then
     button.bg = button:CreateTexture(nil, "BACKGROUND")
     button.bg:SetAllPoints(button)
@@ -86,7 +87,45 @@ local function Button(parent, text, w, h, primary)
     else
       SetSolid(button.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
     end
+    local function edge(p1, p2, horizontal)
+      local tex = button:CreateTexture(nil, "BORDER")
+      tex:SetPoint(p1, button, p1, 0, 0)
+      tex:SetPoint(p2, button, p2, 0, 0)
+      if horizontal then tex:SetHeight(1) else tex:SetWidth(1) end
+      SetSolid(tex, 0.910, 0.765, 0.416, 0.75)
+      return tex
+    end
+    button.edgeTop = edge("TOPLEFT", "TOPRIGHT", true)
+    button.edgeBot = edge("BOTTOMLEFT", "BOTTOMRIGHT", true)
+    button.edgeLeft = edge("TOPLEFT", "BOTTOMLEFT", false)
+    button.edgeRight = edge("TOPRIGHT", "BOTTOMRIGHT", false)
   end
+  button:SetScript("OnEnter", function(self)
+    if not self.bg then return end
+    if self.active then return end
+    SetSolid(self.bg, C_CARD[1] + 0.06, C_CARD[2] + 0.05, C_CARD[3] + 0.03, 1)
+  end)
+  button:SetScript("OnLeave", function(self)
+    if not self.bg or self.active then return end
+    if self.primary then
+      SetSolid(self.bg, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    else
+      SetSolid(self.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    end
+  end)
+  button:SetScript("OnMouseDown", function(self)
+    if self.bg then
+      SetSolid(self.bg, C_CARD[1] * 0.7, C_CARD[2] * 0.7, C_CARD[3] * 0.7, 1)
+    end
+    if self.label and self.label.SetPoint then
+      self.label:SetPoint("CENTER", self, "CENTER", 0, -1)
+    end
+  end)
+  button:SetScript("OnMouseUp", function(self)
+    if self.label and self.label.SetPoint then
+      self.label:SetPoint("CENTER", self, "CENTER", 0, 0)
+    end
+  end)
   button.label = Label(button, text, 12)
   button.label:SetPoint("CENTER", button, "CENTER", 0, 0)
   if primary and button.label.SetTextColor then
@@ -145,12 +184,17 @@ local function ShowSection(frame, name)
     local key = sections[i]
     if frame.panels[key] then
       if key == name then
+        local wasShown = frame.panels[key].IsShown and frame.panels[key]:IsShown()
         frame.panels[key]:Show()
+        if not wasShown and ns.FadeInUI then
+          ns.FadeInUI(frame.panels[key])
+        end
       else
         frame.panels[key]:Hide()
       end
     end
   end
+  frame.activeSection = name
   if ns.RefreshOptions then
     ns.RefreshOptions()
   end
@@ -163,11 +207,16 @@ local function MakeCheck(parent, text, x, y, getter, setter)
   row.label:SetPoint("LEFT", row, "LEFT", 28, 0)
   row.label:SetText(text)
   if row.CreateTexture then
-    row.box = row:CreateTexture(nil, "ARTWORK")
-    row.box:SetWidth(14)
-    row.box:SetHeight(14)
-    row.box:SetPoint("LEFT", row, "LEFT", 6, 0)
-    SetSolid(row.box, C_LINE[1], C_LINE[2], C_LINE[3], 1)
+    row.box = row:CreateTexture(nil, "BORDER")
+    row.box:SetWidth(16)
+    row.box:SetHeight(16)
+    row.box:SetPoint("LEFT", row, "LEFT", 8, 0)
+    SetSolid(row.box, 0.910, 0.765, 0.416, 0.9)
+    row.check = row:CreateTexture(nil, "ARTWORK")
+    row.check:SetWidth(10)
+    row.check:SetHeight(10)
+    row.check:SetPoint("CENTER", row.box, "CENTER", 0, 0)
+    SetSolid(row.check, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
   end
   row:SetScript("OnClick", function()
     setter(not getter())
@@ -183,10 +232,16 @@ local function PaintCheck(row)
   if not row or not row.box then
     return
   end
-  if row.getter and row.getter() then
-    SetSolid(row.box, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
-  else
-    SetSolid(row.box, C_LINE[1], C_LINE[2], C_LINE[3], 1)
+  if row.check then
+    if row.getter and row.getter() then
+      SetSolid(row.check, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+      row.check:Show()
+    else
+      row.check:Hide()
+    end
+  end
+  if row.box then
+    SetSolid(row.box, 0.910, 0.765, 0.416, 0.9)
   end
 end
 
@@ -198,13 +253,25 @@ local function MakeSlider(parent, x, y, minV, maxV, getter, setter)
   slider:EnableMouse(true)
   if slider.CreateTexture then
     slider.track = slider:CreateTexture(nil, "BACKGROUND")
-    slider.track:SetAllPoints(slider)
-    SetSolid(slider.track, C_CARD[1], C_CARD[2], C_CARD[3], 1)
-    slider.thumb = slider:CreateTexture(nil, "ARTWORK")
+    slider.track:SetPoint("LEFT", slider, "LEFT", 0, 0)
+    slider.track:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
+    slider.track:SetHeight(4)
+    SetSolid(slider.track, 0.05, 0.04, 0.03, 1)
+    slider.fill = slider:CreateTexture(nil, "ARTWORK")
+    slider.fill:SetPoint("LEFT", slider, "LEFT", 0, 0)
+    slider.fill:SetHeight(4)
+    slider.fill:SetWidth(1)
+    SetSolid(slider.fill, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    slider.thumb = slider:CreateTexture(nil, "OVERLAY")
     slider.thumb:SetWidth(12)
     slider.thumb:SetHeight(16)
     slider.thumb:SetPoint("LEFT", slider, "LEFT", 0, 0)
     SetSolid(slider.thumb, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    slider.thumbEdge = slider:CreateTexture(nil, "ARTWORK")
+    slider.thumbEdge:SetWidth(14)
+    slider.thumbEdge:SetHeight(18)
+    slider.thumbEdge:SetPoint("CENTER", slider.thumb, "CENTER", 0, 0)
+    SetSolid(slider.thumbEdge, 0.910, 0.765, 0.416, 0.9)
   end
   local function ApplyFromCursor()
     if type(GetCursorPosition) ~= "function" or not slider.GetLeft then
@@ -251,7 +318,12 @@ local function PaintSlider(slider)
   if pct < 0 then pct = 0 end
   if pct > 1 then pct = 1 end
   Call(slider.thumb, "ClearAllPoints")
-  slider.thumb:SetPoint("LEFT", slider, "LEFT", math.floor(pct * 208), 0)
+  local x = math.floor(pct * 208)
+  slider.thumb:SetPoint("LEFT", slider, "LEFT", x, 0)
+  if slider.fill then
+    slider.fill:SetWidth(math.max(1, x + 6))
+    SetSolid(slider.fill, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+  end
 end
 
 local function MakeEdit(parent, w, h)
@@ -286,6 +358,13 @@ local function PaintOptionsChrome(frame)
     return
   end
   local theme = ns.ResolveFactionTheme and ns.ResolveFactionTheme() or "neutral"
+  if theme == "horde" then
+    C_ACCENT[1], C_ACCENT[2], C_ACCENT[3] = 0.722, 0.145, 0.125
+  elseif theme == "alliance" then
+    C_ACCENT[1], C_ACCENT[2], C_ACCENT[3] = 0.184, 0.435, 0.839
+  else
+    C_ACCENT[1], C_ACCENT[2], C_ACCENT[3] = 0.780, 0.620, 0.320
+  end
   local r, g, b = C_PANEL[1], C_PANEL[2], C_PANEL[3]
   if theme == "alliance" then
     r, g, b = 0.035, 0.055, 0.110
@@ -316,8 +395,44 @@ local function PaintOptionsChrome(frame)
     frame.ornateBottom:Hide()
   end
   if frame.title and frame.title.SetFont then
-    pcall(frame.title.SetFont, frame.title, "Fonts\\MORPHEUS.TTF", 18, "")
+    pcall(frame.title.SetFont, frame.title, "Fonts\\MORPHEUS.TTF", 20, "")
   end
+  if frame.title and frame.title.SetTextColor then
+    frame.title:SetTextColor(0.910, 0.765, 0.416)
+  end
+  if frame.CreateTexture and not frame.goldRule then
+    frame.goldRule = frame:CreateTexture(nil, "ARTWORK")
+    frame.goldRule:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -80)
+    frame.goldRule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -16, -80)
+    frame.goldRule:SetHeight(1)
+  end
+  if frame.goldRule then
+    SetSolid(frame.goldRule, 0.910, 0.765, 0.416, 0.85)
+  end
+  if frame.CreateTexture and not frame.outerTop then
+    local function line()
+      local tex = frame:CreateTexture(nil, "OVERLAY")
+      SetSolid(tex, 0.910, 0.765, 0.416, 0.8)
+      return tex
+    end
+    frame.outerTop = line()
+    frame.outerTop:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    frame.outerTop:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    frame.outerTop:SetHeight(1)
+    frame.outerBot = line()
+    frame.outerBot:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    frame.outerBot:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    frame.outerBot:SetHeight(1)
+    frame.outerLeft = line()
+    frame.outerLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    frame.outerLeft:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    frame.outerLeft:SetWidth(1)
+    frame.outerRight = line()
+    frame.outerRight:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    frame.outerRight:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    frame.outerRight:SetWidth(1)
+  end
+
 end
 
 function ns.RefreshOptions()
@@ -326,6 +441,40 @@ function ns.RefreshOptions()
     return
   end
   PaintOptionsChrome(frame)
+  if frame.optionTabs then
+    for key, tab in pairs(frame.optionTabs) do
+      local on = key == (frame.activeSection or "window")
+      tab.active = on
+      if tab.bg then
+        if on then
+          SetSolid(tab.bg, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.95)
+        else
+          SetSolid(tab.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+        end
+      end
+      if tab.label and tab.label.SetTextColor then
+        if on then
+          tab.label:SetTextColor(0.98, 0.94, 0.82)
+        else
+          tab.label:SetTextColor(C_MUTED[1], C_MUTED[2], C_MUTED[3])
+        end
+      end
+    end
+  end
+  if frame.factionButtons then
+    local chosen = Setting().factionTheme or "auto"
+    for word, b in pairs(frame.factionButtons) do
+      local on = word == chosen
+      b.active = on
+      if b.bg then
+        if on then
+          SetSolid(b.bg, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.95)
+        else
+          SetSolid(b.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+        end
+      end
+    end
+  end
   local s = Setting()
   if frame.scaleValue then
     frame.scaleValue:SetText(string.format("%.2f", s.windowScale or 1))
@@ -411,11 +560,22 @@ local function BuildOptions()
   end)
   frame:SetScript("OnShow", function()
     ns.SyncEscapeFrames()
+    if ns.FadeInUI then
+      ns.FadeInUI(frame)
+    end
+  end)
+  frame:SetScript("OnUpdate", function(self, elapsed)
+    if ns.StepFadeUI then
+      ns.StepFadeUI(self, elapsed)
+    end
   end)
   frame:Hide()
 
   if ns.mainFrame then
-    frame:SetPoint("TOPLEFT", ns.mainFrame, "TOPRIGHT", 8, 0)
+    frame:SetPoint("TOPLEFT", ns.mainFrame, "TOPRIGHT", 0, 0)
+    if ns.mainFrame.GetHeight and frame.SetHeight then
+      frame:SetHeight(ns.mainFrame:GetHeight() or 640)
+    end
   else
     frame:SetPoint("CENTER", UIParent, "CENTER", 280, 40)
   end
@@ -429,7 +589,11 @@ local function BuildOptions()
   frame.close = Button(frame, "Back", 64, 22, false)
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -12)
   frame.close:SetScript("OnClick", function()
-    frame:Hide()
+    if ns.FadeUI then
+      ns.FadeUI(frame, 0, 0.15, true)
+    else
+      frame:Hide()
+    end
   end)
 
   local tabs = {
@@ -440,15 +604,18 @@ local function BuildOptions()
     { "about", "About" },
   }
   frame.panels = {}
+  frame.optionTabs = {}
   for i = 1, #tabs do
     local key, title = tabs[i][1], tabs[i][2]
-    local tab = Button(frame, title, 76, 22, false)
-    tab:SetPoint("TOPLEFT", frame, "TOPLEFT", 16 + (i - 1) * 80, -44)
+    local tab = Button(frame, title, 72, 24, false)
+    tab:SetPoint("TOPLEFT", frame, "TOPLEFT", 16 + (i - 1) * 80, -48)
+    tab.section = key
+    frame.optionTabs[key] = tab
     tab:SetScript("OnClick", function()
       ShowSection(frame, key)
     end)
     local panel = CreateFrame("Frame", nil, frame)
-    panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -78)
+    panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -88)
     panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -16, 16)
     panel:Hide()
     frame.panels[key] = panel
@@ -532,8 +699,10 @@ local function BuildOptions()
   local themes = { "auto", "horde", "alliance", "neutral" }
   for i = 1, #themes do
     local word = themes[i]
-    local b = Button(window, word, 80, 22, false)
-    b:SetPoint("TOPLEFT", window, "TOPLEFT", (i - 1) * 88, -274)
+    local b = Button(window, word, 80, 24, false)
+    b:SetPoint("TOPLEFT", window, "TOPLEFT", (i - 1) * 88, -272)
+    frame.factionButtons = frame.factionButtons or {}
+    frame.factionButtons[word] = b
     b:SetScript("OnClick", function()
       Setting().factionTheme = word
       if ns.ApplyWindowSettings then
@@ -818,7 +987,7 @@ function ns.ShowOptions()
   local frame = ns.InitOptions()
   if ns.mainFrame and frame.ClearAllPoints then
     frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", ns.mainFrame, "TOPRIGHT", 8, 0)
+    frame:SetPoint("TOPLEFT", ns.mainFrame, "TOPRIGHT", 0, 0)
   end
   ns.RefreshOptions()
   frame:Show()

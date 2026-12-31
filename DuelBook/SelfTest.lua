@@ -179,8 +179,8 @@ function ns.RunSelfTest()
     if frame.headerRule.GetWidth and frame.headerRule:GetWidth() and frame.headerRule:GetWidth() > 120 then
       error("header rule is too wide")
     end
-    if not frame.ladderBracketButton or frame.ladderBracketButton.bg then
-      error("bracket control is missing or still tiled")
+    if not frame.ladderBracketButton or not frame.ladderBracketButton.plate then
+      error("bracket control is missing its button plate")
     end
     if frame.settingsButton and frame.settingsButton.bg then
       error("options button still has a tile")

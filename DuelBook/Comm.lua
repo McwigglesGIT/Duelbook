@@ -363,6 +363,18 @@ function ns.DecodeShareMessage(text)
       chunk = parts[9],
     }
   end
+  if kind == "LH" then
+    return {
+      kind = "LH",
+      version = version,
+      leagueId = parts[4],
+      seq = tonumber(parts[5]),
+      part = tonumber(parts[6]),
+      total = tonumber(parts[7]),
+      creator = parts[8],
+      chunk = parts[9],
+    }
+  end
   if kind == "LR" then
     return {
       kind = "LR",
@@ -904,6 +916,9 @@ function ns.HandleSharePayload(text, sender)
   end
   if msg.kind == "LS" and ns.HandleLeagueSnapshotChunk then
     return ns.SafeHandler("league snapshot recv", ns.HandleLeagueSnapshotChunk, msg, sender)
+  end
+  if msg.kind == "LH" and ns.HandleLeagueHistoryChunk then
+    return ns.SafeHandler("league history recv", ns.HandleLeagueHistoryChunk, msg, sender)
   end
   if msg.kind == "LR" and ns.HandleLeagueMatchReport then
     return ns.SafeHandler("league report recv", ns.HandleLeagueMatchReport, msg, sender)

@@ -630,6 +630,10 @@ local function MakeButton(parent, text, width, height, primary)
   end)
   button:SetScript("OnLeave", function(self)
     HideTip()
+    self.pressed = false
+    if self.label and self.label.SetPoint then
+      self.label:SetPoint("CENTER", self, "CENTER", 0, 0)
+    end
     if not self.bg then
       return
     end
@@ -637,6 +641,33 @@ local function MakeButton(parent, text, width, height, primary)
       SetSolid(self.bg, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
     else
       SetSolid(self.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    end
+  end)
+  button:SetScript("OnMouseDown", function(self)
+    self.pressed = true
+    if self.label and self.label.SetPoint then
+      self.label:SetPoint("CENTER", self, "CENTER", 0, -1)
+    end
+    if self.bg then
+      if self.primary then
+        SetSolid(self.bg, C_ACCENT[1] * 0.78, C_ACCENT[2] * 0.78, C_ACCENT[3] * 0.78, 1)
+      else
+        SetSolid(self.bg, C_CARD[1] * 0.72, C_CARD[2] * 0.72, C_CARD[3] * 0.72, 1)
+      end
+    end
+  end)
+  button:SetScript("OnMouseUp", function(self)
+    self.pressed = false
+    if self.label and self.label.SetPoint then
+      self.label:SetPoint("CENTER", self, "CENTER", 0, 0)
+    end
+    if not self.bg then
+      return
+    end
+    if self.primary then
+      SetSolid(self.bg, 1.00, 0.84, 0.38, 1)
+    else
+      SetSolid(self.bg, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
     end
   end)
   return button
@@ -760,17 +791,17 @@ local function PaintRow(row, selected)
   if selected then
     SetSolid(row.stripe, C_CARD_SEL[1], C_CARD_SEL[2], C_CARD_SEL[3], 0.35)
   elseif row.hovered then
-    SetSolid(row.stripe, 1, 1, 1, 0.06)
+    SetSolid(row.stripe, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.16)
   elseif row.medalRank == 1 then
-    SetSolid(row.stripe, 0.55, 0.42, 0.12, 0.28)
+    SetSolid(row.stripe, 0.55, 0.42, 0.12, 0.16)
   elseif row.medalRank == 2 then
-    SetSolid(row.stripe, 0.55, 0.57, 0.62, 0.22)
+    SetSolid(row.stripe, 0.55, 0.57, 0.62, 0.12)
   elseif row.medalRank == 3 then
-    SetSolid(row.stripe, 0.48, 0.28, 0.12, 0.24)
+    SetSolid(row.stripe, 0.48, 0.28, 0.12, 0.14)
   elseif row.alt then
-    SetSolid(row.stripe, 1, 1, 1, 0.035)
+    SetSolid(row.stripe, 1, 1, 1, 0.045)
   else
-    SetSolid(row.stripe, 0, 0, 0, 0.08)
+    SetSolid(row.stripe, 0, 0, 0, 0.10)
   end
   if row.accentBar then
     if row.medal or row.mine then
@@ -834,7 +865,7 @@ local function MakeRow(parent, width, height)
     end
     self.hoverAlpha = current
     if self.stripe and current > 0 and not self.selected then
-      SetSolid(self.stripe, 1, 1, 1, 0.02 + (0.05 * current))
+      SetSolid(self.stripe, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 0.04 + (0.12 * current))
     end
   end)
   return row
@@ -1418,21 +1449,25 @@ function ns.ApplyDecorations()
     if loaded then frame.ornateCornerBR:Show() else frame.ornateCornerBR:Hide() end
   end
   if frame.crestEmblem then
-    -- Horde shield is empty in the art. Alliance keeps its painted lion.
+    -- 0.9.2: the Horde banner shield is empty, and the old built-in overlay
+    -- did not appear in game. Use the addon's own Horde emblem texture.
     if wear and theme == "horde" then
-      local loaded = LoadDecorTexture(frame.crestEmblem, {
-        "Interface\\TargetingFrame\\UI-PVP-Horde",
-        "Interface\\Icons\\INV_BannerPVP_01",
-      })
+      local loaded = LoadDecorTexture(frame.crestEmblem, MediaPath("Horde-Emblem"))
       if loaded then
-        frame.crestEmblem:SetWidth(84)
-        frame.crestEmblem:SetHeight(84)
+        frame.crestEmblem:SetWidth(82)
+        frame.crestEmblem:SetHeight(82)
         if frame.crestEmblem.ClearAllPoints then
           frame.crestEmblem:ClearAllPoints()
         end
-        frame.crestEmblem:SetPoint("CENTER", frame, "TOP", 0, -2)
+        frame.crestEmblem:SetPoint("CENTER", frame, "TOP", 0, -1)
         if frame.crestEmblem.SetTexCoord then
-          pcall(frame.crestEmblem.SetTexCoord, frame.crestEmblem, 0, 0.65625, 0, 0.65625)
+          pcall(frame.crestEmblem.SetTexCoord, frame.crestEmblem, 0, 1, 0, 1)
+        end
+        if frame.crestEmblem.SetDrawLayer then
+          pcall(frame.crestEmblem.SetDrawLayer, frame.crestEmblem, "OVERLAY", 2)
+        end
+        if frame.crestEmblem.SetVertexColor then
+          pcall(frame.crestEmblem.SetVertexColor, frame.crestEmblem, 1, 1, 1, 1)
         end
         frame.crestEmblem:Show()
       else
@@ -2956,11 +2991,28 @@ local function SelectTab(tabName)
   if tabName == "leagues" and not (ns.LeaguesEnabled and ns.LeaguesEnabled()) then
     return
   end
+  local changed = currentTab ~= tabName
   currentTab = tabName
   if tabName == "notifications" and ns.MarkNotificationsRead then
     ns.MarkNotificationsRead()
   end
   ns.RefreshUI()
+  if changed and ns.FadeInUI and ns.mainFrame then
+    local panels = {
+      ladder = ns.mainFrame.ladderPanel,
+      recent = ns.mainFrame.recentPanel,
+      notifications = ns.mainFrame.notifyPanel,
+      rated = ns.mainFrame.ratedPanel,
+      leagues = ns.mainFrame.leaguesPanel,
+    }
+    local panel = panels[tabName]
+    if tabName == "ladder" and ns.mainFrame.pastSeasonsPanel and ns.mainFrame.pastSeasonsPanel.IsShown and ns.mainFrame.pastSeasonsPanel:IsShown() then
+      panel = ns.mainFrame.pastSeasonsPanel
+    end
+    if panel and panel.IsShown and panel:IsShown() then
+      ns.FadeInUI(panel)
+    end
+  end
 end
 
 function ns.GetCurrentTab()
@@ -3238,8 +3290,33 @@ end
 
 local function MakeBracketControl(parent)
   local button = CreateFrame("Button", nil, parent)
-  button:SetWidth(108)
-  button:SetHeight(18)
+  button:SetWidth(132)
+  button:SetHeight(20)
+  if button.CreateTexture then
+    button.plate = button:CreateTexture(nil, "BACKGROUND")
+    button.plate:SetAllPoints(button)
+    SetSolid(button.plate, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    button.edgeTop = button:CreateTexture(nil, "BORDER")
+    button.edgeTop:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+    button.edgeTop:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
+    button.edgeTop:SetHeight(1)
+    SetSolid(button.edgeTop, 0.910, 0.765, 0.416, 0.85)
+    button.edgeBot = button:CreateTexture(nil, "BORDER")
+    button.edgeBot:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
+    button.edgeBot:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
+    button.edgeBot:SetHeight(1)
+    SetSolid(button.edgeBot, 0.910, 0.765, 0.416, 0.85)
+    button.edgeLeft = button:CreateTexture(nil, "BORDER")
+    button.edgeLeft:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+    button.edgeLeft:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
+    button.edgeLeft:SetWidth(1)
+    SetSolid(button.edgeLeft, 0.910, 0.765, 0.416, 0.85)
+    button.edgeRight = button:CreateTexture(nil, "BORDER")
+    button.edgeRight:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
+    button.edgeRight:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
+    button.edgeRight:SetWidth(1)
+    SetSolid(button.edgeRight, 0.910, 0.765, 0.416, 0.85)
+  end
   button.label = MakeLabel(button, Font("small"), 12)
   button.label:SetPoint("RIGHT", button, "RIGHT", -14, 0)
   if button.CreateTexture then
@@ -3269,13 +3346,29 @@ local function MakeBracketControl(parent)
     return string.gsub(text or "", " v$", "")
   end
   button:SetScript("OnEnter", function(self)
+    if self.plate then
+      SetSolid(self.plate, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
+    end
     if self.underline then
       self.underline:Show()
     end
   end)
   button:SetScript("OnLeave", function(self)
+    if self.plate then
+      SetSolid(self.plate, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    end
     if self.underline then
       self.underline:Hide()
+    end
+  end)
+  button:SetScript("OnMouseDown", function(self)
+    if self.plate then
+      SetSolid(self.plate, C_CARD[1] * 0.72, C_CARD[2] * 0.72, C_CARD[3] * 0.72, 1)
+    end
+  end)
+  button:SetScript("OnMouseUp", function(self)
+    if self.plate then
+      SetSolid(self.plate, C_CARD_HOVER[1], C_CARD_HOVER[2], C_CARD_HOVER[3], 1)
     end
   end)
   return button
@@ -3404,6 +3497,11 @@ function ns.InitUI()
       ns.HideOptions()
     end
   end)
+  frame:SetScript("OnShow", function()
+    if ns.FadeInUI then
+      ns.FadeInUI(frame)
+    end
+  end)
   frame:SetScript("OnMouseDown", function()
     if ns.RunQueuedWhoFromClick then
       ns.RunQueuedWhoFromClick()
@@ -3498,7 +3596,11 @@ function ns.InitUI()
   end
   frame.closeButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -46, -108)
   frame.closeButton:SetScript("OnClick", function()
-    frame:Hide()
+    if ns.FadeUI then
+      ns.FadeUI(frame, 0, 0.15, true)
+    else
+      frame:Hide()
+    end
   end)
   if frame.closeButton.label then
     frame.closeButton.label:SetText("X")
@@ -4071,6 +4173,12 @@ function ns.InitUI()
       if not self.IsShown or not self:IsShown() then
         return
       end
+      if ns.StepFadeUI then
+        ns.StepFadeUI(self, elapsed)
+        if ns.optionsFrame then
+          ns.StepFadeUI(ns.optionsFrame, elapsed)
+        end
+      end
       self.liveElapsed = (self.liveElapsed or 0) + (elapsed or 0)
       if self.liveElapsed < L.LIVE_INTERVAL then
         return
@@ -4506,7 +4614,9 @@ BuildLeaguesPanel = function(frame, contentTop)
 
     row.statusText = MakeLabel(row, Font("cell"), 11)
     row.statusText:SetPoint("RIGHT", row, "RIGHT", -10, 0)
-    ns.BoundUILabel(row.statusText, 72, 15)
+    ns.BoundUILabel(row.statusText, 196, 15)
+    ns.BoundUILabel(row.nameText, 250, 16)
+    ns.BoundUILabel(row.metaText, 250, 15)
     Justify(row.statusText, "RIGHT")
     ColorLabel(row.statusText, 0.910, 0.765, 0.416)
 
@@ -4524,6 +4634,24 @@ BuildLeaguesPanel = function(frame, contentTop)
     row:Hide()
     listView.rows[i] = row
   end
+
+  listView.prevBtn = MakeButton(listView, "< Prev", 64, 20, false)
+  listView.prevBtn:SetPoint("BOTTOMLEFT", listView, "BOTTOMLEFT", 0, 2)
+  listView.prevBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.listOff = math.max(0, (ns._lg.listOff or 0) - 7)
+    ns.RefreshUI()
+  end)
+  listView.nextBtn = MakeButton(listView, "Next >", 64, 20, false)
+  listView.nextBtn:SetPoint("LEFT", listView.prevBtn, "RIGHT", 6, 0)
+  listView.nextBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.listOff = (ns._lg.listOff or 0) + 7
+    ns.RefreshUI()
+  end)
+  listView.pageLabel = MakeLabel(listView, Font("muted"), 11)
+  listView.pageLabel:SetPoint("LEFT", listView.nextBtn, "RIGHT", 8, 0)
+  ColorLabel(listView.pageLabel, C_MUTED[1], C_MUTED[2], C_MUTED[3])
 
   -- 2) CREATE SUB-VIEW
   local createView = CreateFrame("Frame", nil, panel)
@@ -4635,6 +4763,21 @@ BuildLeaguesPanel = function(frame, contentTop)
     createView.rosterRows[i] = r
   end
 
+  createView.prevBtn = MakeButton(createView, "< Prev", 64, 20, false)
+  createView.prevBtn:SetPoint("BOTTOMLEFT", createView, "BOTTOMLEFT", 150, 4)
+  createView.prevBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.createOff = math.max(0, (ns._lg.createOff or 0) - 7)
+    ns.RefreshUI()
+  end)
+  createView.nextBtn = MakeButton(createView, "Next >", 64, 20, false)
+  createView.nextBtn:SetPoint("LEFT", createView.prevBtn, "RIGHT", 6, 0)
+  createView.nextBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.createOff = (ns._lg.createOff or 0) + 7
+    ns.RefreshUI()
+  end)
+
   createView.errText = MakeLabel(createView, Font("cell"), 11)
   createView.errText:SetPoint("BOTTOMLEFT", createView, "BOTTOMLEFT", 0, 34)
   ColorLabel(createView.errText, 0.95, 0.45, 0.28)
@@ -4740,6 +4883,21 @@ BuildLeaguesPanel = function(frame, contentTop)
     setupBox.rows[i] = r
   end
 
+  setupBox.prevBtn = MakeButton(setupBox, "< Prev", 64, 20, false)
+  setupBox.prevBtn:SetPoint("BOTTOMRIGHT", setupBox, "BOTTOMRIGHT", -70, 4)
+  setupBox.prevBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.setupOff = math.max(0, (ns._lg.setupOff or 0) - 8)
+    ns.RefreshUI()
+  end)
+  setupBox.nextBtn = MakeButton(setupBox, "Next >", 64, 20, false)
+  setupBox.nextBtn:SetPoint("LEFT", setupBox.prevBtn, "RIGHT", 6, 0)
+  setupBox.nextBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.setupOff = (ns._lg.setupOff or 0) + 8
+    ns.RefreshUI()
+  end)
+
   setupBox.shuffleBtn = MakeButton(setupBox, "Shuffle", 78, 24, false)
   setupBox.shuffleBtn:SetPoint("BOTTOMLEFT", setupBox, "BOTTOMLEFT", 0, 2)
   setupBox.shuffleBtn:SetScript("OnClick", function()
@@ -4814,7 +4972,7 @@ BuildLeaguesPanel = function(frame, contentTop)
   bracketBox.scrollDown = MakeButton(bracketBox, "Down", 46, 20, false)
   bracketBox.scrollDown:SetPoint("TOPRIGHT", bracketBox, "TOPRIGHT", 0, -40)
   bracketBox.scrollDown:SetScript("OnClick", function()
-    leagueMatchOffset = leagueMatchOffset + 1
+    leagueMatchOffset = leagueMatchOffset + 4
     ns.RefreshUI()
   end)
 
@@ -4822,7 +4980,7 @@ BuildLeaguesPanel = function(frame, contentTop)
   bracketBox.scrollUp:SetPoint("RIGHT", bracketBox.scrollDown, "LEFT", -4, 0)
   bracketBox.scrollUp:SetScript("OnClick", function()
     if leagueMatchOffset > 0 then
-      leagueMatchOffset = leagueMatchOffset - 1
+      leagueMatchOffset = math.max(0, leagueMatchOffset - 4)
       ns.RefreshUI()
     end
   end)
@@ -4844,7 +5002,33 @@ BuildLeaguesPanel = function(frame, contentTop)
       card:SetWidth(colW)
       card:SetHeight(50)
       card:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -18 - (m - 1) * 56)
+      if card.EnableMouse then card:EnableMouse(true) end
+      card:SetScript("OnClick", function(self)
+        if self.matchRound and self.matchIdx then
+          ns._lg = ns._lg or {}
+          ns._lg.popRound = self.matchRound
+          ns._lg.popMatch = self.matchIdx
+          ns._lg.detailMode = "bracket"
+          ns.RefreshUI()
+        end
+      end)
       card.p1 = MakeLabel(card, Font("cell"), 11)
+      card.tag = MakeLabel(card, Font("muted"), 10)
+      card.tag:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -6)
+      ns.BoundUILabel(card.tag, 62, 13)
+      Justify(card.tag, "RIGHT")
+      if card.CreateTexture then
+        card.check1 = card:CreateTexture(nil, "OVERLAY")
+        card.check1:SetWidth(12)
+        card.check1:SetHeight(12)
+        card.check1:SetPoint("LEFT", card.p1, "RIGHT", 2, 0)
+        pcall(card.check1.SetTexture, card.check1, MediaPath("Check"))
+        card.check2 = card:CreateTexture(nil, "OVERLAY")
+        card.check2:SetWidth(12)
+        card.check2:SetHeight(12)
+        card.check2:SetPoint("LEFT", card.p2, "RIGHT", 2, 0)
+        pcall(card.check2.SetTexture, card.check2, MediaPath("Check"))
+      end
       card.p1:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -7)
       ns.BoundUILabel(card.p1, colW - 68, 15)
       card.p2 = MakeLabel(card, Font("cell"), 11)
@@ -4871,8 +5055,114 @@ BuildLeaguesPanel = function(frame, contentTop)
       card:Hide()
       col.cards[m] = card
     end
+    if c == 1 and col.CreateTexture then
+      col.links = {}
+      for k = 1, 6 do
+        local line = col:CreateTexture(nil, "ARTWORK")
+        SetSolid(line, C_LINE[1], C_LINE[2], C_LINE[3], 0.9)
+        line:Hide()
+        col.links[k] = line
+      end
+    end
     bracketBox.cols[c] = col
   end
+
+  bracketBox.historyBtn = MakeButton(bracketBox, "Match history", 110, 20, false)
+  bracketBox.historyBtn:SetPoint("RIGHT", bracketBox.scrollUp, "LEFT", -8, 0)
+  bracketBox.historyBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.detailMode = "history"
+    ns._lg.histOff = 0
+    ns._lg.popRound = nil
+    ns.RefreshUI()
+  end)
+
+  local hist = CreateFrame("Frame", nil, detailView)
+  hist:SetPoint("TOPLEFT", detailView, "TOPLEFT", 0, -48)
+  hist:SetPoint("BOTTOMRIGHT", detailView, "BOTTOMRIGHT", 0, 34)
+  hist:Hide()
+  hist.backBtn = MakeButton(hist, "< Bracket", 84, 20, false)
+  hist.backBtn:SetPoint("TOPLEFT", hist, "TOPLEFT", 0, 0)
+  hist.backBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.detailMode = "bracket"
+    ns.RefreshUI()
+  end)
+  hist.filterBtn = MakeButton(hist, "All rounds", 110, 20, false)
+  hist.filterBtn:SetPoint("LEFT", hist.backBtn, "RIGHT", 8, 0)
+  hist.filterBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    local lg = ns.GetLeague and ns.GetLeague(selectedLeagueId)
+    local total = lg and (lg.totalRounds or 1) or 1
+    ns._lg.histRound = ((ns._lg.histRound or 0) + 1) % (total + 1)
+    ns._lg.histOff = 0
+    ns.RefreshUI()
+  end)
+  hist.note = MakeLabel(hist, Font("muted"), 11)
+  hist.note:SetPoint("LEFT", hist.filterBtn, "RIGHT", 8, 0)
+  ColorLabel(hist.note, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+  hist.rows = {}
+  for i = 1, 6 do
+    local row = MakePanel(hist, C_CARD[1], C_CARD[2], C_CARD[3], 0.92)
+    row:SetWidth(472)
+    row:SetHeight(44)
+    row:SetPoint("TOPLEFT", hist, "TOPLEFT", 0, -28 - (i - 1) * 48)
+    row.line1 = MakeLabel(row, Font("cell"), 11)
+    row.line1:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -5)
+    ns.BoundUILabel(row.line1, 456, 15)
+    row.line2 = MakeLabel(row, Font("muted"), 10)
+    row.line2:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 8, 5)
+    ns.BoundUILabel(row.line2, 456, 14)
+    row:Hide()
+    hist.rows[i] = row
+  end
+  hist.prevBtn = MakeButton(hist, "< Prev", 64, 20, false)
+  hist.prevBtn:SetPoint("BOTTOMLEFT", hist, "BOTTOMLEFT", 0, 2)
+  hist.prevBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.histOff = math.max(0, (ns._lg.histOff or 0) - 6)
+    ns.RefreshUI()
+  end)
+  hist.nextBtn = MakeButton(hist, "Next >", 64, 20, false)
+  hist.nextBtn:SetPoint("LEFT", hist.prevBtn, "RIGHT", 6, 0)
+  hist.nextBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.histOff = (ns._lg.histOff or 0) + 6
+    ns.RefreshUI()
+  end)
+  hist.pageLabel = MakeLabel(hist, Font("muted"), 11)
+  hist.pageLabel:SetPoint("LEFT", hist.nextBtn, "RIGHT", 8, 0)
+  ColorLabel(hist.pageLabel, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+  detailView.historyBox = hist
+
+  local pop = MakePanel(detailView, 0.05, 0.05, 0.06, 0.98)
+  pop:SetWidth(300)
+  pop:SetHeight(168)
+  pop:SetPoint("CENTER", detailView, "CENTER", 0, 10)
+  if pop.SetFrameLevel then
+    pcall(pop.SetFrameLevel, pop, (detailView.GetFrameLevel and detailView:GetFrameLevel() or 1) + 20)
+  end
+  if pop.EnableMouse then pop:EnableMouse(true) end
+  pop.title = MakeLabel(pop, Font("header"), 12)
+  pop.title:SetPoint("TOPLEFT", pop, "TOPLEFT", 10, -8)
+  ns.BoundUILabel(pop.title, 230, 16)
+  ColorLabel(pop.title, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+  pop.closeBtn = MakeButton(pop, "Close", 52, 18, false)
+  pop.closeBtn:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -6, -6)
+  pop.closeBtn:SetScript("OnClick", function()
+    ns._lg = ns._lg or {}
+    ns._lg.popRound = nil
+    ns.RefreshUI()
+  end)
+  pop.lines = {}
+  for i = 1, 6 do
+    local lab = MakeLabel(pop, Font("cell"), 11)
+    lab:SetPoint("TOPLEFT", pop, "TOPLEFT", 10, -28 - (i - 1) * 20)
+    ns.BoundUILabel(lab, 280, 16)
+    pop.lines[i] = lab
+  end
+  pop:Hide()
+  detailView.matchPop = pop
 
   -- Bottom creator action bar on Detail view
   detailView.syncBtn = MakeButton(detailView, "Sync", 64, 22, false)
@@ -4918,6 +5208,87 @@ BuildLeaguesPanel = function(frame, contentTop)
   frame.leaguesPanel = panel
 end
 
+
+ns._lg = ns._lg or {}
+
+local function LeagueUI()
+  ns._lg = ns._lg or {}
+  return ns._lg
+end
+
+local function ReportedByText(e)
+  if not e then
+    return ""
+  end
+  if e.source == "capture" then
+    if e.reporter and e.reporter ~= "" then
+      return "Own capture (" .. e.reporter .. ")"
+    end
+    return "Own capture"
+  end
+  if e.reporter and e.reporter ~= "" then
+    return "Report by " .. e.reporter
+  end
+  return "Member report"
+end
+
+local function EndedText(outcome)
+  if outcome == "fled" then
+    return "Fled"
+  end
+  if outcome == "knockout" then
+    return "Knockout"
+  end
+  return tostring(outcome or "")
+end
+
+local function ColorName(name, classFile)
+  if not name or name == "" then
+    return ""
+  end
+  if classFile and classFile ~= "" then
+    local r, g, b = ClassRGB(classFile)
+    return string.format("|cff%02x%02x%02x%s|r", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5), name)
+  end
+  return name
+end
+
+local function HistoryLines(league, e)
+  local roundName = ns.LeagueRoundName and ns.LeagueRoundName(e.round, league.totalRounds or 0) or ("Round " .. tostring(e.round))
+  local when = ns.FormatTime and ns.FormatTime(e.stamp) or tostring(e.stamp or "")
+  local reset = e.reset and "Reset" or "Decided"
+  local p1 = ColorName(e.p1 or "?", (e.winner == e.p1) and e.winnerClass or e.loserClass)
+  local p2 = ColorName(e.p2 or "?", (e.winner == e.p2) and e.winnerClass or e.loserClass)
+  local line1 = roundName .. "  ·  " .. p1 .. " vs " .. p2 .. "  ·  Winner: " .. tostring(e.winner or "")
+  local line2 = EndedText(e.outcome) .. "  ·  " .. when .. "  ·  " .. ReportedByText(e) .. "  ·  " .. reset
+  return line1, line2
+end
+
+local function PaintCheck(tex, shown)
+  if not tex then
+    return
+  end
+  if shown then
+    tex:Show()
+    if tex.SetVertexColor then
+      tex:SetVertexColor(C_ACCENT[1], C_ACCENT[2], C_ACCENT[3], 1)
+    end
+  else
+    tex:Hide()
+  end
+end
+
+local function PlaceLink(tex, x, y, w, h)
+  if not tex then
+    return
+  end
+  tex:ClearAllPoints()
+  tex:SetPoint("TOPLEFT", tex:GetParent(), "TOPLEFT", x, y)
+  tex:SetWidth(w)
+  tex:SetHeight(h)
+  tex:Show()
+end
+
 ShowLeaguesTabContents = function(frame)
   HideLadderWidgets(frame)
   frame.ratedText:Hide()
@@ -4935,12 +5306,20 @@ ShowLeaguesTabContents = function(frame)
     panel.createView:Show()
     local cv = panel.createView
     cv.rosterCount:SetText("Roster: " .. tostring(#leagueCreatePlayers) .. " / " .. tostring(ns.LEAGUE_MAX_PLAYERS or 32))
+    local st = LeagueUI()
+    local maxCreate = math.max(0, #leagueCreatePlayers - #cv.rosterRows)
+    if (st.createOff or 0) > maxCreate then st.createOff = maxCreate end
+    local createOff = st.createOff or 0
+    if cv.prevBtn then
+      if #leagueCreatePlayers > #cv.rosterRows then cv.prevBtn:Show(); cv.nextBtn:Show() else cv.prevBtn:Hide(); cv.nextBtn:Hide() end
+    end
     for i = 1, #cv.rosterRows do
       local row = cv.rosterRows[i]
-      local p = leagueCreatePlayers[i]
+      local idx = createOff + i
+      local p = leagueCreatePlayers[idx]
       if p then
-        row.playerIdx = i
-        row.label:SetText(tostring(i) .. ".  " .. p)
+        row.playerIdx = idx
+        row.label:SetText(tostring(idx) .. ".  " .. p)
         row:Show()
       else
         row.playerIdx = nil
@@ -4997,12 +5376,21 @@ ShowLeaguesTabContents = function(frame)
           sb.shuffleBtn:Hide()
           sb.startBtn:Hide()
         end
+        local players = lg.players or {}
+        local st = LeagueUI()
+        local maxSetup = math.max(0, #players - #sb.rows)
+        if (st.setupOff or 0) > maxSetup then st.setupOff = maxSetup end
+        local setupOff = st.setupOff or 0
+        if sb.prevBtn then
+          if #players > #sb.rows then sb.prevBtn:Show(); sb.nextBtn:Show() else sb.prevBtn:Hide(); sb.nextBtn:Hide() end
+        end
         for i = 1, #sb.rows do
           local row = sb.rows[i]
-          local p = lg.players and lg.players[i]
+          local idx = setupOff + i
+          local p = players[idx]
           if p then
             row.playerName = p
-            row.label:SetText(tostring(i) .. ".  " .. p)
+            row.label:SetText(tostring(idx) .. ".  " .. p)
             if isCreator then row.remBtn:Show() else row.remBtn:Hide() end
             row:Show()
           else
@@ -5014,6 +5402,55 @@ ShowLeaguesTabContents = function(frame)
         dv.setupBox:Hide()
         dv.bracketBox:Show()
         local bb = dv.bracketBox
+
+        local st = LeagueUI()
+        local hb = dv.historyBox
+        local pop = dv.matchPop
+        if st.detailMode == "history" and hb then
+          dv.setupBox:Hide()
+          bb:Hide()
+          hb:Show()
+          if pop then pop:Hide() end
+          local isCreatorHist = isCreator
+          hb.note:SetText(isCreatorHist and "Every decided match" or "Read-only  ·  synced history")
+          local filter = st.histRound or 0
+          if filter == 0 then
+            hb.filterBtn:SetText("All rounds")
+          else
+            hb.filterBtn:SetText(ns.LeagueRoundName and ns.LeagueRoundName(filter, lg.totalRounds or 0) or ("Round " .. tostring(filter)))
+          end
+          local rows = ns.GetLeagueHistory and ns.GetLeagueHistory(lg, filter) or {}
+          local maxOff = math.max(0, #rows - #hb.rows)
+          if (st.histOff or 0) > maxOff then st.histOff = maxOff end
+          local off = st.histOff or 0
+          if #rows > #hb.rows then
+            hb.prevBtn:Show(); hb.nextBtn:Show()
+            hb.pageLabel:SetText(tostring(off + 1) .. "-" .. tostring(math.min(#rows, off + #hb.rows)) .. " of " .. tostring(#rows))
+          else
+            hb.prevBtn:Hide(); hb.nextBtn:Hide()
+            hb.pageLabel:SetText(#rows == 0 and "No decided matches yet" or (tostring(#rows) .. " matches"))
+          end
+          for i = 1, #hb.rows do
+            local row = hb.rows[i]
+            local e = rows[off + i]
+            if e then
+              local a, b = HistoryLines(lg, e)
+              row.line1:SetText(a)
+              row.line2:SetText(b)
+              if e.reset then
+                ColorLabel(row.line2, 0.75, 0.55, 0.35)
+              else
+                ColorLabel(row.line2, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+              end
+              row:Show()
+            else
+              row:Hide()
+            end
+          end
+          return
+        end
+        if hb then hb:Hide() end
+
         if lg.status == "finished" and lg.champion then
           bb.champBanner.label:SetText("CHAMPION: " .. tostring(lg.champion))
           bb.champBanner:Show()
@@ -5026,39 +5463,84 @@ ShowLeaguesTabContents = function(frame)
         end
         local rStart = leagueRoundOffset + 1
         local rEnd = math.min(totalRounds, rStart + 1)
-        bb.roundLabel:SetText("Rounds " .. tostring(rStart) .. "-" .. tostring(rEnd) .. " of " .. tostring(totalRounds))
+        bb.roundLabel:SetText((ns.LeagueRoundName and ns.LeagueRoundName(rStart, totalRounds) or ("Round " .. rStart)) .. "  ·  " .. tostring(rStart) .. "-" .. tostring(rEnd))
+
+        local leftCount = 0
+        if lg.rounds and lg.rounds[rStart] then
+          leftCount = #lg.rounds[rStart]
+        end
+        local maxLeftOff = math.max(0, leftCount - 4)
+        if leagueMatchOffset > maxLeftOff then
+          leagueMatchOffset = maxLeftOff
+        end
+        leagueMatchOffset = leagueMatchOffset - (leagueMatchOffset % 4)
+        if leagueMatchOffset < 0 then leagueMatchOffset = 0 end
 
         for c = 1, 2 do
           local col = bb.cols[c]
           local rIdx = rStart + (c - 1)
           local rm = lg.rounds and lg.rounds[rIdx]
+          if col.links then
+            for k = 1, #col.links do col.links[k]:Hide() end
+          end
           if rm and rIdx <= totalRounds then
             col:Show()
-            col.title:SetText(rIdx == totalRounds and "Finals" or ("Round " .. tostring(rIdx)))
-            local maxOff = math.max(0, #rm - 4)
-            local off = math.min(leagueMatchOffset, maxOff)
+            col.title:SetText(ns.LeagueRoundName and ns.LeagueRoundName(rIdx, totalRounds) or ("Round " .. tostring(rIdx)))
+            local off = leagueMatchOffset
+            if c == 2 then
+              off = math.floor(leagueMatchOffset / 2)
+            end
             for slot = 1, 4 do
               local card = col.cards[slot]
               local mIdx = off + slot
               local match = rm[mIdx]
+              if c == 2 then
+                if slot <= 2 then
+                  card:ClearAllPoints()
+                  card:SetPoint("TOPLEFT", col, "TOPLEFT", 0, slot == 1 and -46 or -158)
+                end
+                if slot > 2 then
+                  match = nil
+                end
+              else
+                card:ClearAllPoints()
+                card:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -18 - (slot - 1) * 56)
+              end
               if match then
                 card:Show()
                 card.matchRound = rIdx
                 card.matchIdx = mIdx
+                local bye = match.resultType == "bye"
                 local p1Text = match.p1 or (rIdx == 1 and "BYE" or "TBD")
                 local p2Text = match.p2 or (rIdx == 1 and "BYE" or "TBD")
                 card.p1:SetText(p1Text)
                 card.p2:SetText(p2Text)
-                if match.winner and match.winner == match.p1 then
-                  ColorLabel(card.p1, 0.910, 0.765, 0.416)
-                  ColorLabel(card.p2, C_MUTED[1], C_MUTED[2], C_MUTED[3])
-                elseif match.winner and match.winner == match.p2 then
-                  ColorLabel(card.p1, C_MUTED[1], C_MUTED[2], C_MUTED[3])
-                  ColorLabel(card.p2, 0.910, 0.765, 0.416)
+                local win1 = match.winner and match.p1 and match.winner == match.p1
+                local win2 = match.winner and match.p2 and match.winner == match.p2
+                if bye then
+                  ColorLabel(card.p1, 0.62, 0.60, 0.55)
+                  ColorLabel(card.p2, 0.62, 0.60, 0.55)
+                  if card.tag then card.tag:SetText("Bye"); card.tag:Show(); ColorLabel(card.tag, 0.62, 0.60, 0.55) end
+                elseif match.winner then
+                  if win1 then
+                    ColorLabel(card.p1, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+                    ColorLabel(card.p2, 0.45, 0.43, 0.40)
+                  elseif win2 then
+                    ColorLabel(card.p1, 0.45, 0.43, 0.40)
+                    ColorLabel(card.p2, C_ACCENT[1], C_ACCENT[2], C_ACCENT[3])
+                  end
+                  if card.tag then card.tag:SetText(""); card.tag:Hide() end
                 else
                   ColorLabel(card.p1, match.p1 and C_TEXT[1] or C_MUTED[1], match.p1 and C_TEXT[2] or C_MUTED[2], match.p1 and C_TEXT[3] or C_MUTED[3])
                   ColorLabel(card.p2, match.p2 and C_TEXT[1] or C_MUTED[1], match.p2 and C_TEXT[2] or C_MUTED[2], match.p2 and C_TEXT[3] or C_MUTED[3])
+                  if card.tag then
+                    card.tag:SetText("Pending")
+                    card.tag:Show()
+                    ColorLabel(card.tag, 0.85, 0.72, 0.38)
+                  end
                 end
+                PaintCheck(card.check1, win1 and not bye)
+                PaintCheck(card.check2, win2 and not bye)
                 if isCreator and match.winner and match.resultType ~= "bye" and (lg.status == "active" or lg.status == "finished") then
                   local key = lg.id .. ":" .. tostring(rIdx) .. ":" .. tostring(mIdx)
                   card.resetBtn:SetText(leagueConfirmResetKey == key and "Sure?" or "Reset")
@@ -5067,11 +5549,92 @@ ShowLeaguesTabContents = function(frame)
                   card.resetBtn:Hide()
                 end
               else
+                card.matchRound = nil
+                card.matchIdx = nil
                 card:Hide()
               end
             end
           else
             col:Hide()
+          end
+        end
+
+        local left = bb.cols[1]
+        local right = bb.cols[2]
+        if left and left.links and right and right:IsShown() and left:IsShown() then
+          local pairsAt = { {1, 2, 1}, {3, 4, 2} }
+          local link = 1
+          for pi = 1, #pairsAt do
+            local a = left.cards[pairsAt[pi][1]]
+            local b = left.cards[pairsAt[pi][2]]
+            local dest = right.cards[pairsAt[pi][3]]
+            if a and b and dest and a:IsShown() and b:IsShown() and dest:IsShown() then
+              local y1 = -18 - (pairsAt[pi][1] - 1) * 56 - 25
+              local y2 = -18 - (pairsAt[pi][2] - 1) * 56 - 25
+              PlaceLink(left.links[link], 230, y1, 6, 1); link = link + 1
+              PlaceLink(left.links[link], 230, y2, 6, 1); link = link + 1
+              local top = math.min(y1, y2)
+              PlaceLink(left.links[link], 236, top, 1, math.abs(y2 - y1)); link = link + 1
+            end
+          end
+          -- horizontal from join to next column, drawn from left column origin
+          link = 1
+          for pi = 1, 2 do
+            local dest = right.cards[pi]
+            if dest and dest:IsShown() and left.cards[(pi - 1) * 2 + 1]:IsShown() then
+              local yd = (pi == 1) and (-46 - 25) or (-158 - 25)
+              -- find a hidden link
+              while link <= #left.links and left.links[link]:IsShown() do
+                link = link + 1
+              end
+              if link <= #left.links then
+                PlaceLink(left.links[link], 236, yd, 6, 1)
+                link = link + 1
+              end
+            end
+          end
+        end
+
+        if pop then
+          if st.popRound and st.popMatch then
+            local rm = lg.rounds and lg.rounds[st.popRound]
+            local match = rm and rm[st.popMatch]
+            local entries = ns.GetLeagueMatchHistory and ns.GetLeagueMatchHistory(lg, st.popRound, st.popMatch) or {}
+            local e = entries[#entries]
+            local roundName = ns.LeagueRoundName and ns.LeagueRoundName(st.popRound, totalRounds) or ("Round " .. tostring(st.popRound))
+            pop.title:SetText(roundName .. "  ·  Match " .. tostring(st.popMatch))
+            local lines = {}
+            if e then
+              local c1 = (e.winner == e.p1) and e.winnerClass or e.loserClass
+              local c2 = (e.winner == e.p2) and e.winnerClass or e.loserClass
+              lines[1] = ColorName(e.p1 or "?", c1) .. "  vs  " .. ColorName(e.p2 or "?", c2)
+              lines[2] = "Winner: " .. tostring(e.winner or "")
+              lines[3] = "Ended: " .. EndedText(e.outcome)
+              lines[4] = ns.FormatTime and ns.FormatTime(e.stamp) or tostring(e.stamp or "")
+              lines[5] = ReportedByText(e)
+              lines[6] = e.reset and "Reset by the creator" or "Decided"
+              if #entries > 1 then
+                lines[6] = lines[6] .. "  ·  " .. tostring(#entries) .. " results kept"
+              end
+            elseif match then
+              lines[1] = tostring(match.p1 or (st.popRound == 1 and "BYE" or "TBD")) .. "  vs  " .. tostring(match.p2 or (st.popRound == 1 and "BYE" or "TBD"))
+              if match.resultType == "bye" then
+                lines[2] = "Bye"
+              elseif match.winner then
+                lines[2] = "Winner: " .. tostring(match.winner)
+                lines[3] = "Ended: " .. EndedText(match.resultType)
+              else
+                lines[2] = "Pending"
+              end
+            else
+              lines[1] = "No match"
+            end
+            for i = 1, #pop.lines do
+              pop.lines[i]:SetText(lines[i] or "")
+            end
+            pop:Show()
+          else
+            pop:Hide()
           end
         end
       end
@@ -5091,6 +5654,19 @@ ShowLeaguesTabContents = function(frame)
   else
     lv.empty:Hide()
   end
+  local st = LeagueUI()
+  local maxList = math.max(0, #list - #lv.rows)
+  if (st.listOff or 0) > maxList then st.listOff = maxList end
+  leagueListOffset = st.listOff or 0
+  if lv.prevBtn then
+    if #list > #lv.rows then
+      lv.prevBtn:Show(); lv.nextBtn:Show()
+      lv.pageLabel:SetText(tostring(leagueListOffset + 1) .. "-" .. tostring(math.min(#list, leagueListOffset + #lv.rows)) .. " of " .. tostring(#list))
+    else
+      lv.prevBtn:Hide(); lv.nextBtn:Hide()
+      lv.pageLabel:SetText("")
+    end
+  end
   for i = 1, #lv.rows do
     local row = lv.rows[i]
     local lg = list[leagueListOffset + i]
@@ -5099,9 +5675,7 @@ ShowLeaguesTabContents = function(frame)
       row.nameText:SetText(lg.name or "League")
       local isCreator = ns.IsLeagueCreator and ns.IsLeagueCreator(lg) or false
       local meta = tostring(#(lg.players or {})) .. " players  ·  " .. (isCreator and "Creator" or ("Creator: " .. tostring(lg.creator)))
-      if lg.champion then
-        meta = meta .. "  ·  Champion: " .. lg.champion
-      elseif not isCreator and lg.syncedAt then
+      if not isCreator and lg.syncedAt then
         meta = meta .. "  ·  Synced " .. (ns.FormatTimeAgo and ns.FormatTimeAgo(lg.syncedAt) or "")
       end
       row.metaText:SetText(meta)
@@ -5112,6 +5686,108 @@ ShowLeaguesTabContents = function(frame)
       row:Hide()
     end
   end
+end
+
+
+-- 0.9.2 fades. Prefer AnimationGroup alpha, and fall back to a short OnUpdate fade.
+-- Every animation call is wrapped in pcall so a missing API never blocks the window.
+ns.FadeUI = function(frame, toAlpha, duration, hideAfter)
+  if not frame then
+    return
+  end
+  duration = duration or 0.15
+  local animated = false
+  pcall(function()
+    if not (frame.CreateAnimationGroup and frame.SetAlpha) then
+      return
+    end
+    if not frame._fadeGroup then
+      frame._fadeGroup = frame:CreateAnimationGroup()
+      frame._fadeAnim = frame._fadeGroup:CreateAnimation("Alpha")
+    end
+    if not frame._fadeGroup or not frame._fadeAnim then
+      return
+    end
+    if frame._fadeGroup.Stop then
+      frame._fadeGroup:Stop()
+    end
+    frame._fadeAnim:SetDuration(duration)
+    local from = 1
+    if frame.GetAlpha then
+      from = frame:GetAlpha() or 1
+    end
+    if frame._fadeAnim.SetFromAlpha then
+      frame._fadeAnim:SetFromAlpha(from)
+      frame._fadeAnim:SetToAlpha(toAlpha)
+    elseif frame._fadeAnim.SetChange then
+      frame._fadeAnim:SetChange(toAlpha - from)
+    end
+    frame._fadeHideAfter = hideAfter and true or false
+    frame._fadeGroup:SetScript("OnFinished", function()
+      if frame.SetAlpha then
+        frame:SetAlpha(toAlpha)
+      end
+      if frame._fadeHideAfter then
+        frame._fadeHideAfter = false
+        frame:Hide()
+        if frame.SetAlpha then
+          frame:SetAlpha(1)
+        end
+      end
+    end)
+    frame._fadeGroup:Play()
+    animated = true
+  end)
+  if animated then
+    return
+  end
+  pcall(function()
+    if not frame.SetAlpha then
+      if hideAfter then
+        frame:Hide()
+      end
+      return
+    end
+    local from = 1
+    if frame.GetAlpha then
+      from = frame:GetAlpha() or 1
+    end
+    frame._fadeManual = {
+      from = from,
+      to = toAlpha,
+      t = 0,
+      dur = duration,
+      hideAfter = hideAfter and true or false,
+    }
+  end)
+end
+
+ns.StepFadeUI = function(frame, elapsed)
+  local fade = frame and frame._fadeManual
+  if not fade or not frame.SetAlpha then
+    return
+  end
+  fade.t = fade.t + (elapsed or 0)
+  local pct = 1
+  if fade.dur and fade.dur > 0 then
+    pct = math.min(1, fade.t / fade.dur)
+  end
+  frame:SetAlpha(fade.from + (fade.to - fade.from) * pct)
+  if pct >= 1 then
+    frame._fadeManual = nil
+    if fade.hideAfter then
+      frame:Hide()
+      frame:SetAlpha(1)
+    end
+  end
+end
+
+ns.FadeInUI = function(frame)
+  if not frame or not frame.SetAlpha then
+    return
+  end
+  pcall(frame.SetAlpha, frame, 0)
+  ns.FadeUI(frame, 1, 0.15, false)
 end
 
 ns._uiAddonName = addonName

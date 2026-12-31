@@ -206,7 +206,7 @@ local coreFrame = ns.frame
 coreFrame.OnEvent(coreFrame, "ADDON_LOADED", "DuelBook")
 coreFrame.OnEvent(coreFrame, "PLAYER_LOGIN")
 
-check("version is 0.9.1", ns.VERSION == "0.9.1" and ns.ADDON_VERSION == "0.9.1")
+check("version is 0.9.2", ns.VERSION == "0.9.2" and ns.ADDON_VERSION == "0.9.2")
 check("schema migrated 9 -> 10", DuelBookDB.schemaVersion == 10)
 check("migration preserved existing duels", #DuelBookDB.duels == 1 and DuelBookDB.duels[1].winner == "Alpha")
 check("migration preserved existing ratings", DuelBookDB.publicElo.alpha["60"].Alpha.publicElo == 1520)
