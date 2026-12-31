@@ -2,7 +2,7 @@
 ## Title: DuelBook
 ## Notes: Level-bracket public duel tracker with PvP seasons and custom Leagues. Ranked Weekly coming soon.
 ## Author: DuelBook
-## Version: 0.9.0
+## Version: 0.9.1
 ## SavedVariables: DuelBookDB
 
 Core.lua

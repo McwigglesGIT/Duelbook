@@ -1,7 +1,7 @@
 -- Luacheck settings for DuelBook.
 -- WoW runs Lua 5.1 and provides its own globals (CreateFrame, UnitLevel, and so on).
 std = "lua51"
-exclude_files = { "tools/extract_bugs.py", "tools/make_mock_070.py", "tools/make_mock_071.py", "tools/make_mock_072.py", "tools/make_mock_075.py", "tools/make_mock_076.py", "tools/slice_frame_076.py", "tools/make_corners.py", "tools/make_mock_077.py", "tools/make_mock_090.py" }
+exclude_files = { "tools/extract_bugs.py", "tools/make_mock_070.py", "tools/make_mock_071.py", "tools/make_mock_072.py", "tools/make_mock_075.py", "tools/make_mock_076.py", "tools/slice_frame_076.py", "tools/make_corners.py", "tools/make_mock_077.py", "tools/make_mock_090.py", "tools/make_mock_091.py" }
 max_line_length = false
 codes = true
 
@@ -125,55 +125,6 @@ files["tools/test_step2.lua"] = {
 
 files["tools/client_stub.lua"] = {
   ignore = { "121", "122" },
-}
-
-files["tools/test_leagues.lua"] = {
-  ignore = { "212", "122" },
-  globals = {
-    "DuelBookDB",
-    "SlashCmdList",
-    "DEFAULT_CHAT_FRAME",
-    "CreateFrame",
-    "GetServerTime",
-    "GetTime",
-    "GetBuildInfo",
-    "IsLoggedIn",
-    "GetZoneText",
-    "GetRealmName",
-    "UnitFactionGroup",
-    "UnitExists",
-    "UnitIsPlayer",
-    "UnitLevel",
-    "UnitName",
-    "UnitClass",
-    "GetNumPartyMembers",
-    "GetNumRaidMembers",
-    "GetGuildInfo",
-    "IsInGuild",
-    "DUEL_WINNER_KNOCKOUT",
-    "DUEL_WINNER_RETREAT",
-    "DUEL_REQUESTED",
-    "DUEL_COUNTDOWN",
-    "UIParent",
-    "UISpecialFrames",
-    "GameFontNormal",
-    "GameFontNormalLarge",
-    "GameFontNormalSmall",
-    "GameFontHighlight",
-    "GameFontHighlightSmall",
-    "GameFontDisable",
-    "SendAddonMessage",
-    "RegisterAddonMessagePrefix",
-    "JoinChannelByName",
-    "SendChatMessage",
-    "GetChannelName",
-    "Minimap",
-    "GetCursorPosition",
-    "IsMouseButtonDown",
-    "PlaySound",
-    "PlaySoundFile",
-    "C_PvP",
-  },
 }
 
 files["tools/test_step11.lua"] = {
@@ -587,4 +538,57 @@ files["tools/test_step3.lua"] = {
     "GameFontHighlight",
     "GameFontHighlightSmall",
   },
+}
+
+files["tools/test_layout_091.lua"] = {
+  ignore = { "212", "122" },
+  globals = {
+    "DuelBookDB",
+    "SlashCmdList",
+    "DEFAULT_CHAT_FRAME",
+    "CreateFrame",
+    "GetServerTime",
+    "GetTime",
+    "GetBuildInfo",
+    "IsLoggedIn",
+    "GetZoneText",
+    "UnitExists",
+    "UnitIsPlayer",
+    "UnitLevel",
+    "UnitName",
+    "UnitClass",
+    "UnitFactionGroup",
+    "UnitAffectingCombat",
+    "InCombatLockdown",
+    "DUEL_WINNER_KNOCKOUT",
+    "DUEL_WINNER_RETREAT",
+    "DUEL_REQUESTED",
+    "DUEL_COUNTDOWN",
+    "UIParent",
+    "UISpecialFrames",
+    "GameFontNormal",
+    "GameFontNormalLarge",
+    "GameFontNormalSmall",
+    "GameFontHighlight",
+    "GameFontHighlightSmall",
+    "GameFontDisable",
+    "SendAddonMessage",
+    "RegisterAddonMessagePrefix",
+    "JoinChannelByName",
+    "SendChatMessage",
+    "GetChannelName",
+    "GetNumPartyMembers",
+    "GetNumRaidMembers",
+    "GetGuildInfo",
+    "Minimap",
+    "GetCursorPosition",
+    "IsMouseButtonDown",
+    "PlaySound",
+    "PlaySoundFile",
+  },
+}
+
+files["tools/test_leagues.lua"] = {
+  ignore = { "212", "122" },
+  globals = { "CreateFrame", "DEFAULT_CHAT_FRAME", "DUEL_COUNTDOWN", "DUEL_REQUESTED", "DUEL_WINNER_KNOCKOUT", "DUEL_WINNER_RETREAT", "GameFontDisable", "GameFontHighlight", "GameFontHighlightSmall", "GameFontNormal", "GameFontNormalLarge", "GameFontNormalSmall", "GetBuildInfo", "GetChannelName", "GetCursorPosition", "GetGuildInfo", "GetNumPartyMembers", "GetNumRaidMembers", "GetRealmName", "GetServerTime", "GetTime", "GetZoneText", "IsInGuild", "IsLoggedIn", "IsMouseButtonDown", "JoinChannelByName", "Minimap", "PlaySound", "PlaySoundFile", "RegisterAddonMessagePrefix", "SendAddonMessage", "SendChatMessage", "UIParent", "UnitClass", "UnitExists", "UnitFactionGroup", "UnitIsPlayer", "UnitLevel", "UnitName" },
 }
