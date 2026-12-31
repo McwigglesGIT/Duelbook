@@ -23,6 +23,7 @@ local addonFiles = {
   "DuelBook/Comm.lua",
   "DuelBook/Rated.lua",
   "DuelBook/Match.lua",
+  "DuelBook/Leagues.lua",
   "DuelBook/UI.lua",
   "DuelBook/Minimap.lua",
   "DuelBook/Options.lua",

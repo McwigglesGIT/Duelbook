@@ -343,6 +343,7 @@ function ns.RefreshOptions()
   PaintCheck(frame.armourCheck)
   PaintCheck(frame.notifyCheck)
   PaintCheck(frame.witnessCheck)
+  PaintCheck(frame.shareClassCheck)
   PaintCheck(frame.bannerCheck)
   PaintCheck(frame.bannerSoundCheck)
   if frame.victoryPick and ns.ToastSoundLabel then
@@ -666,8 +667,22 @@ local function BuildOptions()
     frame.witnessNote:SetTextColor(C_MUTED[1], C_MUTED[2], C_MUTED[3])
   end
 
+  frame.shareClassCheck = MakeCheck(share, "Share class stats with other DuelBook users", 0, -124, function()
+    return Setting().shareClassStats ~= false
+  end, function(value)
+    Setting().shareClassStats = value and true or false
+  end)
+  frame.shareClassNote = Label(share, "Includes class and level on shared duel results. Nothing personal is shared.", 11)
+  frame.shareClassNote:SetPoint("TOPLEFT", share, "TOPLEFT", 0, -150)
+  if frame.shareClassNote.SetWidth then
+    frame.shareClassNote:SetWidth(390)
+  end
+  if frame.shareClassNote.SetTextColor then
+    frame.shareClassNote:SetTextColor(C_MUTED[1], C_MUTED[2], C_MUTED[3])
+  end
+
   frame.ratedStatus = Label(share, "", 12)
-  frame.ratedStatus:SetPoint("TOPLEFT", share, "TOPLEFT", 0, -128)
+  frame.ratedStatus:SetPoint("TOPLEFT", share, "TOPLEFT", 0, -180)
   if frame.ratedStatus.SetWidth then
     frame.ratedStatus:SetWidth(390)
   end

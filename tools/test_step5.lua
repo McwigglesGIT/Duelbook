@@ -184,7 +184,7 @@ loadAddonFile("DuelBook/CommTest.lua")
 DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 
-check("schema is 9", DuelBookDB.schemaVersion == 9)
+check("schema is 10", DuelBookDB.schemaVersion == 10)
 check("share starts on", DuelBookDB.settings.shareEnabled == true)
 check("confirmed-only switch defaults off", ns.PUBLIC_LADDER_CONFIRMED_ONLY == false)
 

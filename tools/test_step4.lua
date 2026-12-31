@@ -212,7 +212,7 @@ DuelBookDB = {
 
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 
-check("schema bumped to 9", DuelBookDB.schemaVersion == 9)
+check("schema bumped to 10", DuelBookDB.schemaVersion == 10)
 check("old duel kept", DuelBookDB.duels[1].winner == "Asha Brightvale")
 check("testRatings migrated to publicElo.alpha", DuelBookDB.publicElo.alpha["60"]["Asha Brightvale"].publicElo == 1520)
 check("release publicElo stays empty", next(DuelBookDB.publicElo.release["60"]) == nil)

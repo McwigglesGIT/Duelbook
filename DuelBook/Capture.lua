@@ -307,6 +307,85 @@ function ns.ReadUnitLevel(unit)
 end
 
 -- If this unit is a player we can see, store their name and level.
+
+-- Known WoW non-localized class file tokens (0.9.0 class-vs-class stats).
+ns.VALID_CLASSES = {
+  WARRIOR = true,
+  PALADIN = true,
+  HUNTER = true,
+  ROGUE = true,
+  PRIEST = true,
+  SHAMAN = true,
+  MAGE = true,
+  WARLOCK = true,
+  DRUID = true,
+  DEATHKNIGHT = true,
+  MONK = true,
+  DEMONHUNTER = true,
+  EVOKER = true,
+}
+
+function ns.ValidateClassToken(token)
+  if ns.IsSecret and ns.IsSecret(token) then
+    return nil
+  end
+  if type(token) ~= "string" then
+    return nil
+  end
+  local upper = string.upper(token)
+  if ns.VALID_CLASSES[upper] then
+    return upper
+  end
+  return nil
+end
+
+function ns.ReadUnitClass(unit)
+  if type(UnitClass) ~= "function" then
+    return nil
+  end
+  local ok, _, classFile = pcall(UnitClass, unit)
+  if not ok then
+    return nil
+  end
+  return ns.ValidateClassToken(classFile)
+end
+
+function ns.LookupClass(name)
+  name = ns.NormalizeName(name)
+  if not name then
+    return nil
+  end
+  local units = { "player", "target", "focus", "mouseover" }
+  for i = 1, 4 do
+    units[#units + 1] = "party" .. i
+  end
+  for i = 1, 40 do
+    units[#units + 1] = "raid" .. i
+  end
+  for i = 1, #units do
+    local u = units[i]
+    if type(UnitExists) == "function" then
+      local okEx, exists = pcall(UnitExists, u)
+      if okEx and exists and not (ns.IsSecret and ns.IsSecret(exists)) then
+        local uName = ns.FullUnitName(u)
+        if uName and uName == name then
+          local token = ns.ReadUnitClass(u)
+          if token then
+            if ns.SaveClass then
+              ns.SaveClass(name, token)
+            end
+            return token
+          end
+        end
+      end
+    end
+  end
+  if ns.GetClass then
+    return ns.ValidateClassToken(ns.GetClass(name))
+  end
+  return nil
+end
+
 function ns.RememberUnit(unit)
   if type(UnitExists) == "function" then
     local exists = ns.SafeCall(UnitExists, unit)
@@ -527,6 +606,12 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
       existing.localSeen = true
       existing.winnerLevel = winnerLevel
       existing.loserLevel = loserLevel
+      if not existing.winnerClass then
+        existing.winnerClass = ns.LookupClass(winner)
+      end
+      if not existing.loserClass then
+        existing.loserClass = ns.LookupClass(loser)
+      end
       if ns.MarkLocalDuel then
         ns.MarkLocalDuel(existing)
       end
@@ -550,7 +635,10 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
     timeSource = source,
     winnerLevel = winnerLevel,
     loserLevel = loserLevel,
+    winnerClass = ns.LookupClass(winner),
+    loserClass = ns.LookupClass(loser),
     bracket = bracket,
+    pvpSeason = ns.GetCurrentSeasonId and ns.GetCurrentSeasonId() or (ns.SEASON_ID or 1),
     -- isTest marks a fake /duelbook testduel row. Those never change ratings.
     isTest = isTest and true or false,
     -- While the test season flag is on, every saved duel is stamped as test.
@@ -562,6 +650,8 @@ function ns.ConsiderDuel(winner, loser, outcome, winnerLevel, loserLevel, winner
   }
   if ns.MakeDuelId then
     record.id = ns.MakeDuelId(winner, loser, outcome, stamp)
+  else
+    record.id = tostring(winner) .. ":" .. tostring(loser) .. ":" .. tostring(outcome) .. ":" .. tostring(stamp)
   end
   ns.SaveDuel(record)
   lastCounted = record
@@ -609,6 +699,15 @@ function ns.OnSystemChat(text)
   end
 
   ns.Debug("Parsed duel line: winner=" .. winner .. " loser=" .. loser .. " outcome=" .. outcome)
+
+  if ns.OnCapturedLeagueDuel then
+    local okLeague, leagueMatched = pcall(ns.OnCapturedLeagueDuel, winner, loser, outcome)
+    if not okLeague then
+      ns.LogEvent("error", "league capture: " .. tostring(leagueMatched))
+    elseif leagueMatched then
+      return
+    end
+  end
 
   local winnerLevel, winnerHow = ns.LookupLevel(winner)
   local loserLevel, loserHow = ns.LookupLevel(loser)

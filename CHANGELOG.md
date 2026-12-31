@@ -2,7 +2,7 @@
 
 ## Project overview
 
-**DuelBook** is a duel tracker for World of Warcraft: Forever (client 1.60.1, interface 16001). It records nearby duels from the game's own system messages, rates players with Elo, and shows an all-time public ladder for each level bracket. Ranked Weekly and Leagues are planned and ship locked ("coming soon").
+**DuelBook** is a duel tracker for World of Warcraft: Forever (client 1.60.1, interface 16001). It records nearby duels from the game's own system messages, rates players with Elo, and shows a seasonal public ladder for each level bracket aligned with WoW: Forever's PvP seasons, plus custom single-elimination Leagues. Ranked Weekly is planned and ships locked ("coming soon").
 
 - Repository: https://github.com/McwigglesGIT/Duelbook
 - Author: Moose Yusuf
@@ -10,6 +10,24 @@
 - Built in Lua 5.1 for the Forever client, one tested step at a time.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until the official release, DuelBook runs a test season (`ns.TEST_SEASON = true`): real captured duels update test-season ratings, and fake `/duelbook testduel` rows never change any rating.
+
+## [0.9.0] - 2026-12-30
+
+### Added
+
+- **Leagues (custom single-elimination brackets).** The Leagues tab is now unlocked (`FEATURE_LEAGUES = true`). Players can create private, custom-named March-Madness-style brackets for 2 to 32 players, add players by `Name-Realm` or with one-click **Add Target** and **Add Party/Raid**, shuffle seeds, and start the bracket with automatic byes for non-power-of-two sizes.
+- **Automatic bracket advancement & Undo.** Winners advance automatically from captured in-game duel results (both knockouts and retreats, parsed via Blizzard global strings) with no manual winner picking. League pairings ignore level-bracket restrictions and daily pair caps, and never affect Public or Ranked ratings. Creators have a two-click **Reset** undo on decided non-bye matches in case a duel was captured by mistake.
+- **Peer-to-peer League sync.** The creator's client is the source of truth and broadcasts chunked, versioned, validated snapshots (`LS`) over DuelBook's existing share transport. Members see a read-only bracket with a "last synced" timestamp (kept when the creator is offline) and automatically report captured league duels (`LR`) back to the creator. Malformed, oversized, stale, and spoofed (non-creator) messages are rejected.
+- **CSV export for Excel & Google Sheets.** Every league has an **Export CSV** button (and `/duelbook league export <name>`) that opens a copyable edit box with RFC 4180-escaped summary metadata and match rows ready to paste into a spreadsheet.
+- **Forever PvP Seasons & Past Seasons archive.** The Public Ladder now aligns with WoW: Forever's PvP seasons (`Season 1`). When a new season starts (via addon update, a validated +1 peer advertisement, or a safe client PvP season API check), the top 3 of every level bracket are archived into `DuelBookDB.seasons` and shown in a new **Past Seasons** view with gold, silver, and bronze crown/laurel art. Active ratings soft-reset toward 1500 (`1500 + (old - 1500) * 0.5`), season wins and losses reset to 0, and lifetime totals plus game counts are preserved so established players never become provisional again.
+- **Provisional-opponent Elo scaling.** When an established player (20+ counted games in a bracket) duels a provisional opponent (under 20 games), the established player's rating change is scaled by `clamp(opponentGames / 20, 0.25, 1)` while the provisional player keeps full unscaled K=40. Duels against players without the addon continue to count normally.
+- **Class-vs-class duel stats.** Captured duels now store non-localized class file tokens (`winnerClass`, `loserClass`), levels, a stable unique `id`, and server timestamp in `DuelBookDB.duels`, guarded with `issecretvalue` and `pcall`. Outgoing shared duel payloads include optional class tokens in a backward-compatible way, controlled by a new **Share class stats with other DuelBook users** checkbox in Options (on by default).
+- **Schema 10 migration & tests.** Safe migration from schema 9 to 10 preserves all existing duels, ratings, and settings. Added `tools/test_leagues.lua` (77 offline checks) and expanded `/duelbook selftest`.
+
+### Changed
+
+- Public ladders now follow WoW: Forever PvP seasons with soft resets and archived top-3 standings, replacing the old "never resets" rule.
+- Ranked Weekly remains locked (`FEATURE_RANKED = false`) until opened.
 
 ## [0.7.8] - 2026-12-30
 
