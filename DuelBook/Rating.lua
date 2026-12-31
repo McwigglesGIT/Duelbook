@@ -230,6 +230,9 @@ function ns.EnsurePlayerRating(name, ratingsTable)
       rating = ns.RATING_START,
       wins = 0,
       losses = 0,
+      lifetimeWins = 0,
+      lifetimeLosses = 0,
+      totalGames = 0,
       lastDuelTime = 0,
     }
     ratingsTable[name] = row
@@ -250,6 +253,15 @@ function ns.EnsurePlayerRating(name, ratingsTable)
   end
   if row.losses == nil then
     row.losses = 0
+  end
+  if row.lifetimeWins == nil then
+    row.lifetimeWins = row.wins or 0
+  end
+  if row.lifetimeLosses == nil then
+    row.lifetimeLosses = row.losses or 0
+  end
+  if row.totalGames == nil then
+    row.totalGames = (row.lifetimeWins or 0) + (row.lifetimeLosses or 0)
   end
   if row.lastDuelTime == nil then
     row.lastDuelTime = 0
@@ -288,17 +300,57 @@ function ns.FormatRating(rating, games)
   return text
 end
 
+function ns.PlayerGameCount(row)
+  if type(row) ~= "table" then
+    return 0
+  end
+  local seasonGames = (tonumber(row.wins) or 0) + (tonumber(row.losses) or 0)
+  local lifetime = (tonumber(row.lifetimeWins) or 0) + (tonumber(row.lifetimeLosses) or 0)
+  local total = tonumber(row.totalGames) or 0
+  if lifetime > total then
+    total = lifetime
+  end
+  if seasonGames > total then
+    total = seasonGames
+  end
+  return total
+end
+
+-- Established players (20+ games) scale their rating change when facing a
+-- provisional opponent (< 20 games) by f = clamp(opponentGames / 20, 0.25, 1).
+-- Provisional players always keep full unscaled K (40).
+function ns.OpponentScaleFactor(myGames, opponentGames)
+  local limit = ns.RATING_PROVISIONAL_GAMES or 20
+  myGames = tonumber(myGames) or 0
+  opponentGames = tonumber(opponentGames) or 0
+  if myGames >= limit and opponentGames < limit then
+    local f = opponentGames / limit
+    if f < 0.25 then
+      f = 0.25
+    elseif f > 1 then
+      f = 1
+    end
+    return f
+  end
+  return 1
+end
+
 -- Apply one finished duel to two rating numbers.
 -- Each player uses their own K from their rating and counted games.
+-- Established players vs provisional opponents scale by OpponentScaleFactor.
 -- Missing game counts are treated as provisional.
 -- Returns newWinnerRating, newLoserRating, both rounded to whole numbers.
 function ns.CalculateElo(winnerRating, loserRating, winnerGames, loserGames)
+  local wGames = tonumber(winnerGames) or 0
+  local lGames = tonumber(loserGames) or 0
   local expectedWin = ns.ExpectedScore(winnerRating, loserRating)
   local expectedLoss = ns.ExpectedScore(loserRating, winnerRating)
-  local kWin = ns.KFactor(winnerRating, winnerGames or 0)
-  local kLoss = ns.KFactor(loserRating, loserGames or 0)
-  local newWinner = RoundRating(winnerRating + kWin * (1 - expectedWin))
-  local newLoser = RoundRating(loserRating + kLoss * (0 - expectedLoss))
+  local kWin = ns.KFactor(winnerRating, wGames)
+  local kLoss = ns.KFactor(loserRating, lGames)
+  local scaleWin = ns.OpponentScaleFactor(wGames, lGames)
+  local scaleLoss = ns.OpponentScaleFactor(lGames, wGames)
+  local newWinner = RoundRating(winnerRating + kWin * scaleWin * (1 - expectedWin))
+  local newLoser = RoundRating(loserRating + kLoss * scaleLoss * (0 - expectedLoss))
   return newWinner, newLoser
 end
 
@@ -438,8 +490,8 @@ local function ReplayDuel(duel, seasonTable, pairCounts)
   local loserRow = ns.EnsurePlayerRating(duel.loser, ratingsTable)
   local oldWinner = winnerRow.publicElo
   local oldLoser = loserRow.publicElo
-  local winnerGames = (winnerRow.wins or 0) + (winnerRow.losses or 0)
-  local loserGames = (loserRow.wins or 0) + (loserRow.losses or 0)
+  local winnerGames = ns.PlayerGameCount(winnerRow)
+  local loserGames = ns.PlayerGameCount(loserRow)
   local newWinner, newLoser = ns.CalculateElo(oldWinner, oldLoser, winnerGames, loserGames)
   winnerRow.publicElo = newWinner
   loserRow.publicElo = newLoser
@@ -447,6 +499,10 @@ local function ReplayDuel(duel, seasonTable, pairCounts)
   loserRow.rating = newLoser
   winnerRow.wins = (winnerRow.wins or 0) + 1
   loserRow.losses = (loserRow.losses or 0) + 1
+  winnerRow.lifetimeWins = (winnerRow.lifetimeWins or 0) + 1
+  loserRow.lifetimeLosses = (loserRow.lifetimeLosses or 0) + 1
+  winnerRow.totalGames = winnerGames + 1
+  loserRow.totalGames = loserGames + 1
   local stamp = duel.serverTime or 0
   winnerRow.lastDuelTime = stamp
   loserRow.lastDuelTime = stamp
@@ -461,12 +517,23 @@ local function CopyRatingRow(row)
   if type(row) ~= "table" then
     return nil
   end
+  local w = row.wins or 0
+  local l = row.losses or 0
+  local lw = row.lifetimeWins
+  if lw == nil then lw = w end
+  local ll = row.lifetimeLosses
+  if ll == nil then ll = l end
+  local tg = row.totalGames
+  if tg == nil then tg = lw + ll end
   return {
     name = row.name,
     publicElo = row.publicElo or row.rating or ns.RATING_START,
     rating = row.rating or row.publicElo or ns.RATING_START,
-    wins = row.wins or 0,
-    losses = row.losses or 0,
+    wins = w,
+    losses = l,
+    lifetimeWins = lw,
+    lifetimeLosses = ll,
+    totalGames = tg,
     lastDuelTime = row.lastDuelTime or 0,
   }
 end
@@ -609,12 +676,17 @@ function ns.RebuildRatings(quiet)
   local base = EnsureRatingBase()
   local pairCounts = CopyPairCounts(base.pairCounts)
 
+  local baseSeasonId = tonumber(base.seasonId) or 1
   if ns.TEST_SEASON then
     ns.db.publicElo.alpha = CopySeasonBrackets(base.brackets)
     ns.db.testRatings = ns.db.publicElo.alpha["60"]
     for i = 1, #duels do
-      if ReplayDuel(duels[i], ns.db.publicElo.alpha, pairCounts) then
-        counted = counted + 1
+      local duel = duels[i]
+      local duelSeason = tonumber(duel and duel.pvpSeason) or 1
+      if duelSeason >= baseSeasonId then
+        if ReplayDuel(duel, ns.db.publicElo.alpha, pairCounts) then
+          counted = counted + 1
+        end
       end
     end
     -- Real ratings stay empty and ready for the full release.
@@ -625,8 +697,9 @@ function ns.RebuildRatings(quiet)
     ns.db.ratings = ns.db.publicElo.release["60"]
     for i = 1, #duels do
       local duel = duels[i]
-      -- After release, only non-test-season real duels rebuild the real table.
-      if duel and not duel.test and duel.season ~= "alpha" then
+      -- After release, only non-test-season real duels from the current season rebuild the real table.
+      local duelSeason = tonumber(duel and duel.pvpSeason) or 1
+      if duel and not duel.test and duel.season ~= "alpha" and duelSeason >= baseSeasonId then
         if ReplayDuel(duel, ns.db.publicElo.release, pairCounts) then
           counted = counted + 1
         end
@@ -766,8 +839,10 @@ function ns.GetLeaderboard(bracket)
         rating = row.publicElo or row.rating or ns.RATING_START,
         wins = row.wins or 0,
         losses = row.losses or 0,
-        games = (row.wins or 0) + (row.losses or 0),
-        provisional = ns.IsProvisional((row.wins or 0) + (row.losses or 0)),
+        lifetimeWins = row.lifetimeWins or row.wins or 0,
+        lifetimeLosses = row.lifetimeLosses or row.losses or 0,
+        games = ns.PlayerGameCount(row),
+        provisional = ns.IsProvisional(ns.PlayerGameCount(row)),
         lastDuelTime = row.lastDuelTime or 0,
         classFile = ns.GetClass and ns.GetClass(name) or nil,
       }
@@ -853,6 +928,236 @@ function ns.PrintLeaderboard()
       row.losses
     ))
   end
+end
+
+
+-- Forever PvP Seasons (0.9.0) ----------------------------------------------
+
+function ns.GetCurrentSeasonId()
+  if ns.db and type(ns.db.seasonId) == "number" and ns.db.seasonId >= 1 then
+    return ns.db.seasonId
+  end
+  return ns.SEASON_ID or 1
+end
+
+function ns.GetSeasonLabel(seasonId)
+  local id = tonumber(seasonId) or ns.GetCurrentSeasonId()
+  return "Season " .. tostring(id)
+end
+
+function ns.SoftResetRating(oldRating)
+  local old = tonumber(oldRating) or ns.RATING_START
+  return RoundRating(ns.RATING_START + (old - ns.RATING_START) * 0.5)
+end
+
+-- Probe WoW: Forever's PvP season API safely. Returns a positive integer or nil.
+function ns.DetectClientPvpSeason()
+  local val
+  if type(C_PvP) == "table" and type(C_PvP.GetCurrentSeason) == "function" then
+    local ok, res = pcall(C_PvP.GetCurrentSeason)
+    if ok then
+      val = res
+    end
+  elseif type(GetCurrentArenaSeason) == "function" then
+    local ok, res = pcall(GetCurrentArenaSeason)
+    if ok then
+      val = res
+    end
+  end
+  if val == nil then
+    return nil
+  end
+  if ns.IsSecret and ns.IsSecret(val) then
+    return nil
+  end
+  local num = tonumber(val)
+  if type(num) ~= "number" or num < 1 or num > 1000 or math.floor(num) ~= num then
+    return nil
+  end
+  return num
+end
+
+local function TopThreeForBracket(bracketTbl)
+  local rows = {}
+  if type(bracketTbl) ~= "table" then
+    return rows
+  end
+  for name, row in pairs(bracketTbl) do
+    if type(row) == "table" then
+      rows[#rows + 1] = {
+        name = row.name or name,
+        rating = row.publicElo or row.rating or ns.RATING_START,
+        wins = row.wins or 0,
+        losses = row.losses or 0,
+      }
+    end
+  end
+  table.sort(rows, function(a, b)
+    if a.rating ~= b.rating then
+      return a.rating > b.rating
+    end
+    if a.wins ~= b.wins then
+      return a.wins > b.wins
+    end
+    return tostring(a.name) < tostring(b.name)
+  end)
+  local top = {}
+  local limit = 3
+  if #rows < limit then
+    limit = #rows
+  end
+  for i = 1, limit do
+    top[i] = rows[i]
+  end
+  return top
+end
+
+-- Archive top 3 of every bracket into DuelBookDB.seasons[oldId] and soft-reset
+-- all active Public ratings toward 1500. Idempotent: never runs twice for the same season.
+function ns.ApplySeasonRollover(newSeasonId, source)
+  if not ns.db then
+    ns.InitDB()
+  end
+  newSeasonId = tonumber(newSeasonId)
+  if type(newSeasonId) ~= "number" or newSeasonId < 1 or math.floor(newSeasonId) ~= newSeasonId then
+    return false, "invalid season id"
+  end
+  local current = ns.GetCurrentSeasonId()
+  if newSeasonId <= current then
+    return false, "already at or past season"
+  end
+  if (source == "peer" or source == "client") and newSeasonId > current + 1 then
+    return false, "season jump exceeds 1"
+  end
+  if type(ns.db.seasons) ~= "table" then
+    ns.db.seasons = {}
+  end
+
+  local oldId = current
+  local seasonKey = ns.TEST_SEASON and "alpha" or "release"
+  local activeSeason = ns.db.publicElo and ns.db.publicElo[seasonKey]
+  if ns.EnsureSeasonBrackets then
+    activeSeason = ns.EnsureSeasonBrackets(activeSeason)
+    ns.db.publicElo[seasonKey] = activeSeason
+  elseif type(activeSeason) ~= "table" then
+    activeSeason = ns.EmptyBracketSeason()
+    ns.db.publicElo[seasonKey] = activeSeason
+  end
+
+  -- Archive top 3 for every bracket (only if not already archived).
+  if not ns.db.seasons[oldId] then
+    local archivedBrackets = {}
+    local keys = ns.BRACKET_KEYS or { 10, 20, 30, 40, 50, 60 }
+    for i = 1, #keys do
+      local bKey = tostring(keys[i])
+      archivedBrackets[bKey] = TopThreeForBracket(activeSeason[bKey])
+    end
+    ns.db.seasons[oldId] = {
+      id = oldId,
+      label = ns.GetSeasonLabel(oldId),
+      archivedAt = ns.Now and ns.Now() or 0,
+      brackets = archivedBrackets,
+    }
+  end
+
+  -- Soft-reset every player's rating toward 1500. Reset season wins/losses to 0.
+  -- Preserve lifetimeWins, lifetimeLosses, and totalGames so nobody becomes provisional again.
+  local keys = ns.BRACKET_KEYS or { 10, 20, 30, 40, 50, 60 }
+  for i = 1, #keys do
+    local bKey = tostring(keys[i])
+    local bracketTbl = activeSeason[bKey]
+    if type(bracketTbl) == "table" then
+      for _, row in pairs(bracketTbl) do
+        if type(row) == "table" then
+          local oldRating = row.publicElo or row.rating or ns.RATING_START
+          local newRating = ns.SoftResetRating(oldRating)
+          local totalGames = ns.PlayerGameCount(row)
+          row.lifetimeWins = row.lifetimeWins or (row.wins or 0)
+          row.lifetimeLosses = row.lifetimeLosses or (row.losses or 0)
+          row.totalGames = totalGames
+          row.wins = 0
+          row.losses = 0
+          row.publicElo = newRating
+          row.rating = newRating
+        end
+      end
+    end
+  end
+
+  -- Persist soft-reset table into ratingBase so future RebuildRatings calls preserve it.
+  local base = EnsureRatingBase()
+  base.brackets = CopySeasonBrackets(activeSeason)
+  base.pairCounts = {}
+  base.seasonId = newSeasonId
+
+  ns.db.seasonId = newSeasonId
+  if ns.TEST_SEASON then
+    ns.db.testRatings = activeSeason["60"]
+  else
+    ns.db.ratings = activeSeason["60"]
+  end
+
+  if ns.LogEvent then
+    ns.LogEvent("season", "Rolled over from Season " .. tostring(oldId) .. " to Season " .. tostring(newSeasonId) .. " (" .. tostring(source or "addon") .. ").")
+  end
+  if ns.Notify then
+    ns.Notify("Season " .. tostring(newSeasonId) .. " has begun. Ratings were softened toward 1500, and Season " .. tostring(oldId) .. "'s top 3 were saved.", "system")
+  end
+  if ns.RefreshUI then
+    ns.RefreshUI()
+  end
+  return true
+end
+
+function ns.CheckSeasonRollover()
+  if not ns.db then
+    ns.InitDB()
+  end
+  local current = ns.GetCurrentSeasonId()
+  local target = tonumber(ns.SEASON_ID) or 1
+  if target > current then
+    -- Step one season at a time if needed.
+    if target > current + 1 then
+      target = current + 1
+    end
+    return ns.ApplySeasonRollover(target, "addon")
+  end
+  local clientSeason = ns.DetectClientPvpSeason()
+  if clientSeason and clientSeason == current + 1 then
+    return ns.ApplySeasonRollover(clientSeason, "client")
+  end
+  return false
+end
+
+function ns.HandlePeerSeason(peerSeasonId, sender)
+  peerSeasonId = tonumber(peerSeasonId)
+  if type(peerSeasonId) ~= "number" or math.floor(peerSeasonId) ~= peerSeasonId then
+    return false
+  end
+  local current = ns.GetCurrentSeasonId()
+  if peerSeasonId ~= current + 1 then
+    return false
+  end
+  if ns.LogEvent then
+    ns.LogEvent("season", "Peer " .. tostring(sender or "?") .. " advertised Season " .. tostring(peerSeasonId) .. ".")
+  end
+  return ns.ApplySeasonRollover(peerSeasonId, "peer")
+end
+
+function ns.GetPastSeasons()
+  if not ns.db or type(ns.db.seasons) ~= "table" then
+    return {}
+  end
+  local list = {}
+  for _, entry in pairs(ns.db.seasons) do
+    if type(entry) == "table" and entry.id then
+      list[#list + 1] = entry
+    end
+  end
+  table.sort(list, function(a, b)
+    return (tonumber(a.id) or 0) > (tonumber(b.id) or 0)
+  end)
+  return list
 end
 
 ns._ratingAddonName = addonName

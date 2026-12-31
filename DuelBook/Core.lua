@@ -24,9 +24,9 @@
 local addonName, ns = ...
 
 ns.addonName = addonName
-ns.ADDON_VERSION = "0.7.8"
-ns.VERSION = "0.7.8"
-ns.SCHEMA_VERSION = 9
+ns.ADDON_VERSION = "0.9.0"
+ns.VERSION = "0.9.0"
+ns.SCHEMA_VERSION = 10
 ns.NOTIFICATION_MAX = 100
 ns.EVENT_LOG_MAX = 200
 ns.REQUIRED_LEVEL = 60
@@ -34,7 +34,10 @@ ns.MIN_BRACKET_LEVEL = 10
 ns.BRACKET_KEYS = { 10, 20, 30, 40, 50, 60 }
 -- Ranked Weekly and Leagues stay visible but locked until the owner opens them.
 ns.FEATURE_RANKED = false
-ns.FEATURE_LEAGUES = false
+ns.FEATURE_LEAGUES = true
+ns.SEASON_ID = 1
+ns.SEASON_LABEL = "Season 1"
+ns.MAX_LEAGUES = 10
 
 -- Test season is on until the full release.
 -- Flip this to false for the full release. While it is true, every saved duel
@@ -221,6 +224,8 @@ local DEFAULTS = {
     windowScale = 1,
     -- Sharing is on unless the player types /duelbook share off.
     shareEnabled = true,
+    -- Include non-localized class tokens on shared duel results.
+    shareClassStats = true,
     -- Last detected transport: addon, channel, or none. Empty until checked.
     transport = "",
     -- Daily rated reset, server time. Default 18:00.
@@ -317,6 +322,14 @@ local DEFAULTS = {
   sessionOpen = false,
   -- Ignored duels and the reason they were ignored.
   ignoredDuels = {},
+  -- WoW: Forever PvP season tracking and archived top-3 standings.
+  seasonId = 1,
+  seasons = {},
+  -- Custom single-elimination Leagues (0.9.0).
+  leagues = {
+    nextId = 1,
+    byId = {},
+  },
   -- Reserved for the later tip module. Left empty on purpose.
   tipWindows = {},
   tipEntries = {},
@@ -823,6 +836,44 @@ function ns.MigrateDB()
   end
   ns.db.bugs.schema = 1
 
+  if ns.db.settings.shareClassStats == nil then
+    ns.db.settings.shareClassStats = true
+  end
+  if type(ns.db.seasonId) ~= "number" or ns.db.seasonId < 1 then
+    ns.db.seasonId = ns.SEASON_ID or 1
+  end
+  if type(ns.db.seasons) ~= "table" then
+    ns.db.seasons = {}
+  end
+  if type(ns.db.leagues) ~= "table" then
+    ns.db.leagues = { nextId = 1, byId = {} }
+  end
+  if type(ns.db.leagues.byId) ~= "table" then
+    ns.db.leagues.byId = {}
+  end
+  if type(ns.db.leagues.nextId) ~= "number" or ns.db.leagues.nextId < 1 then
+    ns.db.leagues.nextId = 1
+  end
+  -- Preserve lifetime game counts on existing Elo rows so seasonal resets never make players provisional.
+  for _, seasonKey in ipairs({ "alpha", "release" }) do
+    local seasonTbl = ns.db.publicElo and ns.db.publicElo[seasonKey]
+    if type(seasonTbl) == "table" then
+      for _, bracketTbl in pairs(seasonTbl) do
+        if type(bracketTbl) == "table" then
+          for _, row in pairs(bracketTbl) do
+            if type(row) == "table" then
+              local w = tonumber(row.wins) or 0
+              local l = tonumber(row.losses) or 0
+              if row.lifetimeWins == nil then row.lifetimeWins = w end
+              if row.lifetimeLosses == nil then row.lifetimeLosses = l end
+              if row.totalGames == nil then row.totalGames = (row.lifetimeWins or 0) + (row.lifetimeLosses or 0) end
+            end
+          end
+        end
+      end
+    end
+  end
+
   local version = ns.db.schemaVersion or 1
   -- 0.7.2 Elo rules start at 1500. Rebuild test-season ratings from duel history.
   if version < 9 then
@@ -921,6 +972,8 @@ local function PrintHelp()
   ns.Print("  /duelbook bugs         list captured issues")
   ns.Print("  /duelbook bugs clear confirm   clear captured issues")
   ns.Print("  /duelbook debug throw  raise a test error while debug is on")
+  ns.Print("  /duelbook leagues        open the Leagues tab")
+  ns.Print("  /duelbook league export <name>  open CSV export for a league")
   ns.Print("  /duelbook notifications  open the Notifications tab")
   ns.Print("  /duelbook minimap      show or hide the minimap button")
   ns.Print("  /duelbook minimap reset  put the minimap button back")
@@ -1118,6 +1171,34 @@ local function OnSlash(msg)
     return
   end
 
+  if command == "leagues" then
+    if ns.ShowLeaguesTab then
+      ns.ShowLeaguesTab()
+    else
+      ns.Print("The window code is not loaded.")
+    end
+    return
+  end
+
+  if command == "league" then
+    local sub, arg = string.match(rest or "", "^(%S+)%s*(.-)$")
+    sub = sub and string.lower(sub) or ""
+    if sub == "export" then
+      if ns.OpenLeagueExportByName then
+        ns.OpenLeagueExportByName(arg)
+      else
+        ns.Print("League export is not loaded.")
+      end
+      return
+    end
+    if ns.ShowLeaguesTab then
+      ns.ShowLeaguesTab()
+    else
+      ns.Print("The window code is not loaded.")
+    end
+    return
+  end
+
   if command == "notifications" or command == "notify" then
     if ns.ShowNotificationsTab then
       ns.ShowNotificationsTab()
@@ -1277,6 +1358,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if ns.InitMatch then
       ns.InitMatch()
     end
+    if ns.InitLeagues then
+      ns.InitLeagues()
+    end
     if ns.InitUI then
       ns.InitUI()
     end
@@ -1314,6 +1398,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if ns.InitMatch then
       ns.InitMatch()
     end
+    if ns.InitLeagues then
+      ns.InitLeagues()
+    end
     if ns.InitUI then
       ns.InitUI()
     end
@@ -1341,6 +1428,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end
     if ns.OnMatchLogin then
       ns.SafeHandler("match login", ns.OnMatchLogin)
+    end
+    if ns.OnLeaguesLogin then
+      ns.SafeHandler("leagues login", ns.OnLeaguesLogin)
+    end
+    if ns.CheckSeasonRollover then
+      ns.SafeHandler("season rollover", ns.CheckSeasonRollover)
     end
     if ns.OnStoreLogin then
       ns.SafeHandler("store login", ns.OnStoreLogin)

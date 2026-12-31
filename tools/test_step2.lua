@@ -85,7 +85,7 @@ check("tipJarEnabled reserved false", DuelBookDB.settings.tipJarEnabled == false
 check("tipWindows reserved", type(DuelBookDB.tipWindows) == "table")
 check("tipEntries reserved", type(DuelBookDB.tipEntries) == "table")
 check("duels list reserved", type(DuelBookDB.duels) == "table")
-check("schema version set", DuelBookDB.schemaVersion == 9)
+check("schema version set", DuelBookDB.schemaVersion == 10)
 
 -- Existing data must survive a second merge.
 DuelBookDB.duels = { { winner = "Keep Me" } }

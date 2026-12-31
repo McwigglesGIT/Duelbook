@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: DuelBook
-## Notes: Level-bracket public duel tracker. Ranked Weekly and Leagues coming soon.
+## Notes: Level-bracket public duel tracker with PvP seasons and custom Leagues. Ranked Weekly coming soon.
 ## Author: DuelBook
-## Version: 0.7.8
+## Version: 0.9.0
 ## SavedVariables: DuelBookDB
 
 Core.lua
@@ -14,6 +14,7 @@ Capture.lua
 Comm.lua
 Rated.lua
 Match.lua
+Leagues.lua
 UI.lua
 Toast.lua
 Minimap.lua

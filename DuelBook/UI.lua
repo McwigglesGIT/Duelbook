@@ -149,6 +149,20 @@ local PlaceRatedSections
 local refreshing = false
 local HideEmblem
 local HideLadderWidgets
+local BuildLeaguesPanel
+local ShowLeaguesTabContents
+local BuildPastSeasonsPanel
+local ShowPastSeasonsContents
+local showingPastSeasons = false
+local leagueSubView = "list"
+local selectedLeagueId = nil
+local leagueListOffset = 0
+local leagueRoundOffset = 0
+local leagueMatchOffset = 0
+local leagueCreatePlayers = {}
+local leagueConfirmResetKey = nil
+local leagueConfirmDeleteId = nil
+local LEAGUE_EXPORT_NAME = "DuelBookLeagueExportFrame"
 local LoadDecorTexture
 local MediaPath
 
@@ -1716,7 +1730,7 @@ local function HighlightTabs(frame)
   if frame.tabLeagues then
     frame.tabLeagues.locked = not (ns.LeaguesEnabled and ns.LeaguesEnabled())
     frame.tabLeagues.tipTitle = "Leagues"
-    frame.tabLeagues.tipBody = "Season 1 coming soon"
+    frame.tabLeagues.tipBody = frame.tabLeagues.locked and "Season 1 coming soon" or "Custom single-elimination brackets"
     frame.tabLeagues.tipText = nil
   end
   if frame.tabLadder and frame.tabLadder.icon then
@@ -2136,6 +2150,31 @@ local function ShowPublicLadder(frame)
   end
   if frame.notifyClear then
     frame.notifyClear:Hide()
+  end
+  if frame.leaguesPanel then
+    frame.leaguesPanel:Hide()
+  end
+  if frame.pastSeasonsBtn then
+    frame.pastSeasonsBtn:Show()
+    frame.pastSeasonsBtn:SetText(showingPastSeasons and "Back to Ladder" or "Past Seasons")
+  end
+  if showingPastSeasons and frame.pastSeasonsPanel then
+    frame.ladderPanel:Hide()
+    frame.recentPanel:Hide()
+    frame.ladderTitle:Hide()
+    frame.recentTitle:Hide()
+    if frame.ladderHeader then frame.ladderHeader:Hide() end
+    frame.ratedText:Hide()
+    frame.infoCard:Hide()
+    frame.ladderPrimary:Hide()
+    frame.pastSeasonsPanel:Show()
+    if ShowPastSeasonsContents then
+      ShowPastSeasonsContents(frame)
+    end
+    return
+  end
+  if frame.pastSeasonsPanel then
+    frame.pastSeasonsPanel:Hide()
   end
   frame.ladderPanel:Show()
   frame.recentPanel:Hide()
@@ -2683,6 +2722,14 @@ local function RefreshHeader(frame)
     SetTextIf(header.title, "Recent")
     local recent = ns.GetRecentDuels and ns.GetRecentDuels(20, ns.GetRecentBracket and ns.GetRecentBracket() or "all") or {}
     status = tostring(#recent) .. " recent duels  ·  " .. tostring(DuelsToday()) .. " duels today"
+  elseif currentTab == "leagues" then
+    SetTextIf(header.title, "Leagues")
+    local all = ns.GetLeaguesList and ns.GetLeaguesList() or {}
+    local active = 0
+    for i = 1, #all do
+      if all[i].status == "active" then active = active + 1 end
+    end
+    status = tostring(#all) .. " leagues  ·  " .. tostring(active) .. " active"
   elseif currentTab == "notifications" then
     SetTextIf(header.title, "Notifications")
     local notes = ns.db and ns.db.notifications or {}
@@ -2690,7 +2737,8 @@ local function RefreshHeader(frame)
   else
     SetTextIf(header.title, "Public Ladder")
     local list = ns.GetPublicLadder and ns.GetPublicLadder(ns.GetLadderBracket and ns.GetLadderBracket() or 60) or {}
-    status = tostring(#list) .. " duelists  ·  " .. tostring(DuelsToday()) .. " duels today"
+    local seasonLabel = ns.GetSeasonLabel and ns.GetSeasonLabel() or "Season 1"
+    status = seasonLabel .. "  ·  " .. tostring(#list) .. " duelists  ·  " .. tostring(DuelsToday()) .. " duels today"
     local rank = PlayerPublicRank()
     if rank then
       status = status .. "  ·  your rank " .. tostring(rank)
@@ -2743,10 +2791,25 @@ function ns.RefreshUI()
   RefreshHeader(frame)
   RefreshBracketFilters(frame)
 
+  if currentTab ~= "ladder" then
+    if frame.pastSeasonsPanel then frame.pastSeasonsPanel:Hide() end
+    if frame.pastSeasonsBtn then frame.pastSeasonsBtn:Hide() end
+  end
+  if currentTab ~= "leagues" and frame.leaguesPanel then
+    frame.leaguesPanel:Hide()
+  end
+
   if currentTab == "rated" then
     if frame.notifyPanel then frame.notifyPanel:Hide() end
     if frame.notifyClear then frame.notifyClear:Hide() end
     ShowRatedTabContents(frame)
+  elseif currentTab == "leagues" then
+    HideRatedWidgets(frame)
+    if frame.notifyPanel then frame.notifyPanel:Hide() end
+    if frame.notifyClear then frame.notifyClear:Hide() end
+    if ShowLeaguesTabContents then
+      ShowLeaguesTabContents(frame)
+    end
   elseif currentTab == "recent" then
     HideRatedWidgets(frame)
     ShowRecentTab(frame)
@@ -2778,7 +2841,9 @@ function ns.RefreshUI()
     local list = ns.GetPublicLadder and ns.GetPublicLadder(ns.GetLadderBracket and ns.GetLadderBracket() or 60) or {}
     fitRows = #list
   end
-  if currentTab ~= "rated" then
+  if currentTab == "leagues" then
+    FitWindowHeight(frame, LADDER_MAX_ROWS)
+  elseif currentTab ~= "rated" then
     FitWindowHeight(frame, fitRows)
   end
 
@@ -2835,6 +2900,20 @@ function ns.ShowNotificationsTab()
   if ns.MarkNotificationsRead then
     ns.MarkNotificationsRead()
   end
+  ns.ApplyWindowSettings()
+  RestoreWindowPosition(frame)
+  ns.RefreshUI()
+  frame:Show()
+end
+
+function ns.ShowLeaguesTab()
+  if not (ns.LeaguesEnabled and ns.LeaguesEnabled()) then
+    ns.Print("Leagues is not enabled.")
+    return
+  end
+  local frame = ns.InitUI()
+  currentTab = "leagues"
+  leagueSubView = "list"
   ns.ApplyWindowSettings()
   RestoreWindowPosition(frame)
   ns.RefreshUI()
@@ -3467,6 +3546,13 @@ function ns.InitUI()
   frame.notifyPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X, contentTop)
   frame.notifyPanel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(L.PAD + L.GUTTER_W + 4), L.TICKER_BOTTOM + 24)
   frame.notifyPanel:Hide()
+
+  if BuildPastSeasonsPanel then
+    BuildPastSeasonsPanel(frame, contentTop)
+  end
+  if BuildLeaguesPanel then
+    BuildLeaguesPanel(frame, contentTop)
+  end
   frame.notifyEmpty = MakeLabel(frame.notifyPanel, Font("muted"), 12)
   frame.notifyEmpty:SetPoint("TOPLEFT", frame.notifyPanel, "TOPLEFT", 4, -8)
   frame.notifyEmpty:SetText("No notifications yet.")
@@ -4058,6 +4144,867 @@ function ns.ToggleMainWindow()
     RestoreWindowPosition(frame)
     ns.RefreshUI()
     frame:Show()
+  end
+end
+
+
+-- Past Seasons Archive Panel (0.9.0) ---------------------------------------
+
+BuildPastSeasonsPanel = function(frame, contentTop)
+  frame.pastSeasonsBtn = MakeButton(frame, "Past Seasons", 96, 20, false)
+  frame.pastSeasonsBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -L.PAD, -(L.HEADER_BAND + 12))
+  frame.pastSeasonsBtn:SetScript("OnClick", function()
+    showingPastSeasons = not showingPastSeasons
+    ns.RefreshUI()
+  end)
+
+  local panel = CreateFrame("Frame", nil, frame)
+  panel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X, contentTop)
+  panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -L.PAD, L.TICKER_BOTTOM + 6)
+  panel:Hide()
+
+  panel.title = MakeLabel(panel, Font("header"), 13)
+  panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 2, -4)
+  ColorLabel(panel.title, 0.910, 0.765, 0.416)
+  panel.title:SetText("Past Seasons Top 3")
+
+  panel.empty = MakeLabel(panel, Font("muted"), 12)
+  panel.empty:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -36)
+  if panel.empty.SetWidth then
+    panel.empty:SetWidth(460)
+  end
+  ColorLabel(panel.empty, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+  panel.empty:SetText("No past seasons archived yet. Top 3 finishers are saved here when a new WoW: Forever PvP season begins.")
+  panel.empty:Hide()
+
+  panel.cards = {}
+  local cardW = 472
+  local cardH = 112
+  for i = 1, 3 do
+    local card = MakePanel(panel, C_CARD[1], C_CARD[2], C_CARD[3], 0.92)
+    card:SetWidth(cardW)
+    card:SetHeight(cardH)
+    card:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -28 - (i - 1) * (cardH + 8))
+    card.heading = MakeLabel(card, Font("header"), 12)
+    card.heading:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -8)
+    ColorLabel(card.heading, 0.910, 0.765, 0.416)
+    card.rows = {}
+    for p = 1, 3 do
+      local row = CreateFrame("Frame", nil, card)
+      row:SetWidth(cardW - 20)
+      row:SetHeight(24)
+      row:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -28 - (p - 1) * 26)
+      if row.CreateTexture then
+        row.laurel = row:CreateTexture(nil, "ARTWORK")
+        row.laurel:SetWidth(18)
+        row.laurel:SetHeight(18)
+        row.laurel:SetPoint("LEFT", row, "LEFT", 0, 0)
+        row.crown = row:CreateTexture(nil, "OVERLAY")
+        row.crown:SetWidth(14)
+        row.crown:SetHeight(14)
+        row.crown:SetPoint("LEFT", row.laurel, "RIGHT", 2, 0)
+      end
+      row.text = MakeLabel(row, Font("cell"), 12)
+      row.text:SetPoint("LEFT", row, "LEFT", 40, 0)
+      ColorLabel(row.text, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+      card.rows[p] = row
+    end
+    card:Hide()
+    panel.cards[i] = card
+  end
+
+  frame.pastSeasonsPanel = panel
+end
+
+ShowPastSeasonsContents = function(frame)
+  local panel = frame.pastSeasonsPanel
+  if not panel then
+    return
+  end
+  local bracket = ns.GetLadderBracket and ns.GetLadderBracket() or 60
+  local bKey = tostring(bracket)
+  local bLabel = ns.BracketLabel and ns.BracketLabel(bracket) or ("Level " .. bKey)
+  panel.title:SetText("Past Seasons Top 3  ·  " .. bLabel)
+
+  local seasons = ns.GetPastSeasons and ns.GetPastSeasons() or {}
+  if #seasons == 0 then
+    panel.empty:Show()
+    for i = 1, #panel.cards do
+      panel.cards[i]:Hide()
+    end
+    return
+  end
+  panel.empty:Hide()
+  local medals = { "Gold", "Silver", "Bronze" }
+  for i = 1, #panel.cards do
+    local card = panel.cards[i]
+    local entry = seasons[i]
+    if entry then
+      card:Show()
+      card.heading:SetText(tostring(entry.label or ("Season " .. tostring(entry.id))))
+      local top = entry.brackets and entry.brackets[bKey] or {}
+      for p = 1, 3 do
+        local row = card.rows[p]
+        local player = top[p]
+        if player then
+          row:Show()
+          local medal = medals[p]
+          if row.laurel and row.laurel.SetTexture then
+            pcall(row.laurel.SetTexture, row.laurel, MediaPath("Laurel-" .. medal))
+          end
+          if row.crown and row.crown.SetTexture then
+            pcall(row.crown.SetTexture, row.crown, MediaPath("Crown-" .. medal))
+          end
+          row.text:SetText(string.format("#%d  %s  —  %d  (%dW-%dL)", p, tostring(player.name or ""), tonumber(player.rating) or 1500, tonumber(player.wins) or 0, tonumber(player.losses) or 0))
+        else
+          row:Hide()
+        end
+      end
+    else
+      card:Hide()
+    end
+  end
+end
+
+-- Leagues Tab UI & CSV Export Modal (0.9.0) --------------------------------
+
+local function MakeLeagueEdit(parent, w, h)
+  local edit = CreateFrame("EditBox", nil, parent)
+  edit:SetWidth(w)
+  edit:SetHeight(h)
+  if edit.SetAutoFocus then edit:SetAutoFocus(false) end
+  if edit.SetMultiLine then edit:SetMultiLine(h > 26) end
+  if edit.SetFontObject and GameFontHighlightSmall then
+    edit:SetFontObject(GameFontHighlightSmall)
+  elseif edit.SetFont then
+    edit:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
+  end
+  if edit.SetTextInsets then
+    edit:SetTextInsets(6, 6, 3, 3)
+  end
+  if edit.CreateTexture then
+    edit.bg = edit:CreateTexture(nil, "BACKGROUND")
+    edit.bg:SetAllPoints(edit)
+    SetSolid(edit.bg, C_CARD[1], C_CARD[2], C_CARD[3], 1)
+    edit.border = edit:CreateTexture(nil, "BORDER")
+    edit.border:SetPoint("BOTTOMLEFT", edit, "BOTTOMLEFT", 0, 0)
+    edit.border:SetPoint("BOTTOMRIGHT", edit, "BOTTOMRIGHT", 0, 0)
+    edit.border:SetHeight(1)
+    SetSolid(edit.border, C_LINE[1], C_LINE[2], C_LINE[3], 0.9)
+  end
+  edit:SetScript("OnEscapePressed", function(self)
+    if self.ClearFocus then self:ClearFocus() end
+  end)
+  return edit
+end
+
+function ns.ShowLeagueExportDialog(leagueName, csvText)
+  if not ns.leagueExportFrame then
+    local dlg = CreateSafeFrame("Frame", LEAGUE_EXPORT_NAME, UIParent, nil)
+    dlg:SetWidth(520)
+    dlg:SetHeight(380)
+    dlg._layoutW = 520
+    dlg._layoutH = 380
+    dlg:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+    dlg:SetFrameStrata("FULLSCREEN_DIALOG")
+    dlg:EnableMouse(true)
+    PaintFrame(dlg)
+
+    dlg.title = MakeLabel(dlg, Font("header"), 14)
+    dlg.title:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -14)
+    ColorLabel(dlg.title, 0.910, 0.765, 0.416)
+
+    dlg.hint = MakeLabel(dlg, Font("muted"), 11)
+    dlg.hint:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -34)
+    ColorLabel(dlg.hint, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+    dlg.hint:SetText("Press Ctrl+A then Ctrl+C to copy into Excel or Google Sheets.")
+
+    dlg.edit = MakeLeagueEdit(dlg, 488, 274)
+    dlg.edit:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -54)
+    dlg.edit:SetScript("OnEditFocusGained", function(self)
+      if self.HighlightText then self:HighlightText() end
+    end)
+
+    dlg.closeBtn = MakeButton(dlg, "Close", 96, 24, true)
+    dlg.closeBtn:SetPoint("BOTTOMRIGHT", dlg, "BOTTOMRIGHT", -16, 14)
+    dlg.closeBtn:SetScript("OnClick", function()
+      dlg:Hide()
+    end)
+
+    dlg:Hide()
+    ns.leagueExportFrame = dlg
+  end
+  local dlg = ns.leagueExportFrame
+  dlg.title:SetText("Export League CSV — " .. tostring(leagueName or "League"))
+  if dlg.edit.SetText then
+    dlg.edit:SetText(csvText or "")
+  end
+  dlg:Show()
+  if dlg.edit.SetFocus then
+    pcall(dlg.edit.SetFocus, dlg.edit)
+  end
+  if dlg.edit.HighlightText then
+    pcall(dlg.edit.HighlightText, dlg.edit)
+  end
+  return dlg
+end
+
+BuildLeaguesPanel = function(frame, contentTop)
+  local panel = CreateFrame("Frame", nil, frame)
+  panel:SetPoint("TOPLEFT", frame, "TOPLEFT", L.CONTENT_X, contentTop)
+  panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -L.PAD, L.TICKER_BOTTOM + 6)
+  panel:Hide()
+
+  -- 1) LIST SUB-VIEW
+  local listView = CreateFrame("Frame", nil, panel)
+  listView:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+  listView:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0)
+
+  listView.createBtn = MakeButton(listView, "+ Create League", 136, 24, true)
+  listView.createBtn:SetPoint("TOPLEFT", listView, "TOPLEFT", 0, -2)
+  listView.createBtn:SetScript("OnClick", function()
+    leagueSubView = "create"
+    leagueCreatePlayers = {}
+    if panel.createView and panel.createView.nameEdit and panel.createView.nameEdit.SetText then
+      panel.createView.nameEdit:SetText("")
+    end
+    if panel.createView and panel.createView.errText then
+      panel.createView.errText:SetText("")
+    end
+    ns.RefreshUI()
+  end)
+
+  listView.countLabel = MakeLabel(listView, Font("muted"), 11)
+  listView.countLabel:SetPoint("LEFT", listView.createBtn, "RIGHT", 12, 0)
+  ColorLabel(listView.countLabel, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+
+  listView.empty = MakeLabel(listView, Font("muted"), 12)
+  listView.empty:SetPoint("TOPLEFT", listView, "TOPLEFT", 4, -44)
+  if listView.empty.SetWidth then listView.empty:SetWidth(460) end
+  ColorLabel(listView.empty, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+  listView.empty:SetText("No leagues yet. Create one to run a custom single-elimination bracket with friends!")
+
+  listView.rows = {}
+  for i = 1, 7 do
+    local row = CreateFrame("Button", nil, listView)
+    row:SetWidth(472)
+    row:SetHeight(42)
+    row:SetPoint("TOPLEFT", listView, "TOPLEFT", 0, -34 - (i - 1) * 46)
+    row:EnableMouse(true)
+    if row.CreateTexture then
+      row.bg = row:CreateTexture(nil, "BACKGROUND")
+      row.bg:SetAllPoints(row)
+      SetSolid(row.bg, C_CARD[1], C_CARD[2], C_CARD[3], 0.90)
+      row.edge = row:CreateTexture(nil, "BORDER")
+      row.edge:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+      row.edge:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
+      row.edge:SetHeight(1)
+      SetSolid(row.edge, C_LINE[1], C_LINE[2], C_LINE[3], 0.65)
+    end
+    row.nameText = MakeLabel(row, Font("header"), 12)
+    row.nameText:SetPoint("TOPLEFT", row, "TOPLEFT", 10, -6)
+    ColorLabel(row.nameText, C_TEXT[1], C_TEXT[2], C_TEXT[3])
+
+    row.metaText = MakeLabel(row, Font("muted"), 11)
+    row.metaText:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 10, 6)
+    ColorLabel(row.metaText, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+
+    row.statusText = MakeLabel(row, Font("cell"), 11)
+    row.statusText:SetPoint("RIGHT", row, "RIGHT", -10, 0)
+    ColorLabel(row.statusText, 0.910, 0.765, 0.416)
+
+    row:SetScript("OnClick", function(self)
+      if self.leagueId then
+        selectedLeagueId = self.leagueId
+        leagueSubView = "detail"
+        leagueRoundOffset = 0
+        leagueMatchOffset = 0
+        leagueConfirmResetKey = nil
+        leagueConfirmDeleteId = nil
+        ns.RefreshUI()
+      end
+    end)
+    row:Hide()
+    listView.rows[i] = row
+  end
+
+  -- 2) CREATE SUB-VIEW
+  local createView = CreateFrame("Frame", nil, panel)
+  createView:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+  createView:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0)
+  createView:Hide()
+
+  createView.backBtn = MakeButton(createView, "< Back", 68, 22, false)
+  createView.backBtn:SetPoint("TOPLEFT", createView, "TOPLEFT", 0, -2)
+  createView.backBtn:SetScript("OnClick", function()
+    leagueSubView = "list"
+    ns.RefreshUI()
+  end)
+
+  createView.heading = MakeLabel(createView, Font("header"), 13)
+  createView.heading:SetPoint("LEFT", createView.backBtn, "RIGHT", 10, 0)
+  ColorLabel(createView.heading, 0.910, 0.765, 0.416)
+  createView.heading:SetText("Create New League")
+
+  createView.nameLabel = MakeLabel(createView, Font("cell"), 11)
+  createView.nameLabel:SetPoint("TOPLEFT", createView, "TOPLEFT", 0, -32)
+  createView.nameLabel:SetText("League Name:")
+
+  createView.nameEdit = MakeLeagueEdit(createView, 320, 22)
+  createView.nameEdit:SetPoint("TOPLEFT", createView, "TOPLEFT", 0, -48)
+
+  createView.playerLabel = MakeLabel(createView, Font("cell"), 11)
+  createView.playerLabel:SetPoint("TOPLEFT", createView, "TOPLEFT", 0, -78)
+  createView.playerLabel:SetText("Add Players (2 to 32, Name-Realm):")
+
+  createView.playerEdit = MakeLeagueEdit(createView, 190, 22)
+  createView.playerEdit:SetPoint("TOPLEFT", createView, "TOPLEFT", 0, -94)
+
+  createView.addBtn = MakeButton(createView, "Add", 56, 22, false)
+  createView.addBtn:SetPoint("LEFT", createView.playerEdit, "RIGHT", 6, 0)
+  createView.addBtn:SetScript("OnClick", function()
+    local txt = createView.playerEdit.GetText and createView.playerEdit:GetText() or ""
+    txt = ns.NormalizeName and ns.NormalizeName(txt) or txt
+    if txt and txt ~= "" and #leagueCreatePlayers < (ns.LEAGUE_MAX_PLAYERS or 32) then
+      local dup = false
+      for i = 1, #leagueCreatePlayers do
+        if string.lower(leagueCreatePlayers[i]) == string.lower(txt) then dup = true end
+      end
+      if not dup then
+        leagueCreatePlayers[#leagueCreatePlayers + 1] = txt
+      end
+      if createView.playerEdit.SetText then createView.playerEdit:SetText("") end
+    end
+    ns.RefreshUI()
+  end)
+
+  createView.addTargetBtn = MakeButton(createView, "Add Target", 84, 22, false)
+  createView.addTargetBtn:SetPoint("LEFT", createView.addBtn, "RIGHT", 6, 0)
+  createView.addTargetBtn:SetScript("OnClick", function()
+    local target = ns.FullUnitName and ns.FullUnitName("target") or nil
+    if target and #leagueCreatePlayers < (ns.LEAGUE_MAX_PLAYERS or 32) then
+      local dup = false
+      for i = 1, #leagueCreatePlayers do
+        if string.lower(leagueCreatePlayers[i]) == string.lower(target) then dup = true end
+      end
+      if not dup then
+        leagueCreatePlayers[#leagueCreatePlayers + 1] = target
+      end
+    end
+    ns.RefreshUI()
+  end)
+
+  createView.addGroupBtn = MakeButton(createView, "Add Party", 78, 22, false)
+  createView.addGroupBtn:SetPoint("LEFT", createView.addTargetBtn, "RIGHT", 6, 0)
+  createView.addGroupBtn:SetScript("OnClick", function()
+    local units = { "player", "party1", "party2", "party3", "party4" }
+    for u = 1, #units do
+      local n = ns.FullUnitName and ns.FullUnitName(units[u]) or nil
+      if n and #leagueCreatePlayers < (ns.LEAGUE_MAX_PLAYERS or 32) then
+        local dup = false
+        for i = 1, #leagueCreatePlayers do
+          if string.lower(leagueCreatePlayers[i]) == string.lower(n) then dup = true end
+        end
+        if not dup then
+          leagueCreatePlayers[#leagueCreatePlayers + 1] = n
+        end
+      end
+    end
+    ns.RefreshUI()
+  end)
+
+  createView.rosterCount = MakeLabel(createView, Font("muted"), 11)
+  createView.rosterCount:SetPoint("TOPLEFT", createView, "TOPLEFT", 0, -124)
+  ColorLabel(createView.rosterCount, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+
+  createView.rosterRows = {}
+  for i = 1, 7 do
+    local r = CreateFrame("Frame", nil, createView)
+    r:SetWidth(472)
+    r:SetHeight(22)
+    r:SetPoint("TOPLEFT", createView, "TOPLEFT", 0, -142 - (i - 1) * 24)
+    r.label = MakeLabel(r, Font("cell"), 11)
+    r.label:SetPoint("LEFT", r, "LEFT", 4, 0)
+    r.remBtn = MakeButton(r, "Remove", 62, 18, false)
+    r.remBtn:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+    r.remBtn:SetScript("OnClick", function()
+      if r.playerIdx and leagueCreatePlayers[r.playerIdx] then
+        table.remove(leagueCreatePlayers, r.playerIdx)
+        ns.RefreshUI()
+      end
+    end)
+    r:Hide()
+    createView.rosterRows[i] = r
+  end
+
+  createView.errText = MakeLabel(createView, Font("cell"), 11)
+  createView.errText:SetPoint("BOTTOMLEFT", createView, "BOTTOMLEFT", 0, 34)
+  ColorLabel(createView.errText, 0.95, 0.45, 0.28)
+
+  createView.saveBtn = MakeButton(createView, "Create League", 128, 26, true)
+  createView.saveBtn:SetPoint("BOTTOMLEFT", createView, "BOTTOMLEFT", 0, 2)
+  createView.saveBtn:SetScript("OnClick", function()
+    local name = createView.nameEdit.GetText and createView.nameEdit:GetText() or ""
+    local lg, err = ns.CreateLeague(name, leagueCreatePlayers)
+    if not lg then
+      createView.errText:SetText(err or "Could not create league.")
+      return
+    end
+    selectedLeagueId = lg.id
+    leagueSubView = "detail"
+    ns.RefreshUI()
+  end)
+
+  -- 3) DETAIL / BRACKET SUB-VIEW
+  local detailView = CreateFrame("Frame", nil, panel)
+  detailView:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+  detailView:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0)
+  detailView:Hide()
+
+  detailView.backBtn = MakeButton(detailView, "< Back", 62, 22, false)
+  detailView.backBtn:SetPoint("TOPLEFT", detailView, "TOPLEFT", 0, -2)
+  detailView.backBtn:SetScript("OnClick", function()
+    leagueSubView = "list"
+    ns.RefreshUI()
+  end)
+
+  detailView.exportBtn = MakeButton(detailView, "Export CSV", 88, 22, false)
+  detailView.exportBtn:SetPoint("TOPRIGHT", detailView, "TOPRIGHT", 0, -2)
+  detailView.exportBtn:SetScript("OnClick", function()
+    local lg = ns.GetLeague and ns.GetLeague(selectedLeagueId)
+    if lg and ns.ExportLeagueCSV then
+      ns.ShowLeagueExportDialog(lg.name, ns.ExportLeagueCSV(lg.id))
+    end
+  end)
+
+  detailView.title = MakeLabel(detailView, Font("header"), 13)
+  detailView.title:SetPoint("LEFT", detailView.backBtn, "RIGHT", 8, 0)
+  ColorLabel(detailView.title, 0.910, 0.765, 0.416)
+
+  detailView.sub = MakeLabel(detailView, Font("muted"), 11)
+  detailView.sub:SetPoint("TOPLEFT", detailView, "TOPLEFT", 0, -28)
+  ColorLabel(detailView.sub, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+
+  -- Setup controls inside Detail
+  local setupBox = CreateFrame("Frame", nil, detailView)
+  setupBox:SetPoint("TOPLEFT", detailView, "TOPLEFT", 0, -48)
+  setupBox:SetPoint("BOTTOMRIGHT", detailView, "BOTTOMRIGHT", 0, 34)
+  setupBox:Hide()
+
+  setupBox.addEdit = MakeLeagueEdit(setupBox, 180, 22)
+  setupBox.addEdit:SetPoint("TOPLEFT", setupBox, "TOPLEFT", 0, 0)
+
+  setupBox.addBtn = MakeButton(setupBox, "Add", 52, 22, false)
+  setupBox.addBtn:SetPoint("LEFT", setupBox.addEdit, "RIGHT", 6, 0)
+  setupBox.addBtn:SetScript("OnClick", function()
+    local txt = setupBox.addEdit.GetText and setupBox.addEdit:GetText() or ""
+    if selectedLeagueId and ns.AddLeaguePlayer then
+      ns.AddLeaguePlayer(selectedLeagueId, txt)
+      if setupBox.addEdit.SetText then setupBox.addEdit:SetText("") end
+    end
+  end)
+
+  setupBox.targetBtn = MakeButton(setupBox, "+ Target", 70, 22, false)
+  setupBox.targetBtn:SetPoint("LEFT", setupBox.addBtn, "RIGHT", 6, 0)
+  setupBox.targetBtn:SetScript("OnClick", function()
+    if selectedLeagueId and ns.AddTargetToLeague then
+      ns.AddTargetToLeague(selectedLeagueId)
+    end
+  end)
+
+  setupBox.groupBtn = MakeButton(setupBox, "+ Party", 64, 22, false)
+  setupBox.groupBtn:SetPoint("LEFT", setupBox.targetBtn, "RIGHT", 6, 0)
+  setupBox.groupBtn:SetScript("OnClick", function()
+    if selectedLeagueId and ns.AddGroupToLeague then
+      ns.AddGroupToLeague(selectedLeagueId)
+    end
+  end)
+
+  setupBox.rows = {}
+  for i = 1, 8 do
+    local r = CreateFrame("Frame", nil, setupBox)
+    r:SetWidth(472)
+    r:SetHeight(22)
+    r:SetPoint("TOPLEFT", setupBox, "TOPLEFT", 0, -32 - (i - 1) * 24)
+    r.label = MakeLabel(r, Font("cell"), 11)
+    r.label:SetPoint("LEFT", r, "LEFT", 4, 0)
+    r.remBtn = MakeButton(r, "Remove", 62, 18, false)
+    r.remBtn:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+    r.remBtn:SetScript("OnClick", function()
+      if selectedLeagueId and r.playerName and ns.RemoveLeaguePlayer then
+        ns.RemoveLeaguePlayer(selectedLeagueId, r.playerName)
+      end
+    end)
+    r:Hide()
+    setupBox.rows[i] = r
+  end
+
+  setupBox.shuffleBtn = MakeButton(setupBox, "Shuffle", 78, 24, false)
+  setupBox.shuffleBtn:SetPoint("BOTTOMLEFT", setupBox, "BOTTOMLEFT", 0, 2)
+  setupBox.shuffleBtn:SetScript("OnClick", function()
+    if selectedLeagueId and ns.ShuffleLeaguePlayers then
+      ns.ShuffleLeaguePlayers(selectedLeagueId)
+    end
+  end)
+
+  setupBox.startBtn = MakeButton(setupBox, "Start League", 110, 24, true)
+  setupBox.startBtn:SetPoint("LEFT", setupBox.shuffleBtn, "RIGHT", 8, 0)
+  setupBox.startBtn:SetScript("OnClick", function()
+    if selectedLeagueId and ns.StartLeague then
+      ns.StartLeague(selectedLeagueId)
+    end
+  end)
+
+  -- Bracket view inside Detail
+  local bracketBox = CreateFrame("Frame", nil, detailView)
+  bracketBox:SetPoint("TOPLEFT", detailView, "TOPLEFT", 0, -48)
+  bracketBox:SetPoint("BOTTOMRIGHT", detailView, "BOTTOMRIGHT", 0, 34)
+  bracketBox:Hide()
+
+  -- Champion banner (Crown-Gold + Laurel-Gold)
+  local champ = MakePanel(bracketBox, C_CARD[1], C_CARD[2], C_CARD[3], 0.96)
+  champ:SetWidth(472)
+  champ:SetHeight(34)
+  champ:SetPoint("TOPLEFT", bracketBox, "TOPLEFT", 0, 0)
+  if champ.CreateTexture then
+    champ.laurel = champ:CreateTexture(nil, "ARTWORK")
+    champ.laurel:SetWidth(24)
+    champ.laurel:SetHeight(24)
+    champ.laurel:SetPoint("LEFT", champ, "LEFT", 10, 0)
+    pcall(champ.laurel.SetTexture, champ.laurel, MediaPath("Laurel-Gold"))
+    champ.crown = champ:CreateTexture(nil, "OVERLAY")
+    champ.crown:SetWidth(18)
+    champ.crown:SetHeight(18)
+    champ.crown:SetPoint("LEFT", champ.laurel, "RIGHT", 4, 0)
+    pcall(champ.crown.SetTexture, champ.crown, MediaPath("Crown-Gold"))
+  end
+  champ.label = MakeLabel(champ, Font("header"), 13)
+  champ.label:SetPoint("LEFT", champ, "LEFT", 62, 0)
+  ColorLabel(champ.label, 0.910, 0.765, 0.416)
+  champ:Hide()
+  bracketBox.champBanner = champ
+
+  -- Round navigation & scroll bar
+  bracketBox.prevRound = MakeButton(bracketBox, "< Prev", 56, 20, false)
+  bracketBox.prevRound:SetPoint("TOPLEFT", bracketBox, "TOPLEFT", 0, -40)
+  bracketBox.prevRound:SetScript("OnClick", function()
+    if leagueRoundOffset > 0 then
+      leagueRoundOffset = leagueRoundOffset - 1
+      leagueMatchOffset = 0
+      ns.RefreshUI()
+    end
+  end)
+
+  bracketBox.roundLabel = MakeLabel(bracketBox, Font("muted"), 11)
+  bracketBox.roundLabel:SetPoint("LEFT", bracketBox.prevRound, "RIGHT", 8, 0)
+  ColorLabel(bracketBox.roundLabel, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+
+  bracketBox.nextRound = MakeButton(bracketBox, "Next >", 56, 20, false)
+  bracketBox.nextRound:SetPoint("LEFT", bracketBox.roundLabel, "RIGHT", 8, 0)
+  bracketBox.nextRound:SetScript("OnClick", function()
+    leagueRoundOffset = leagueRoundOffset + 1
+    leagueMatchOffset = 0
+    ns.RefreshUI()
+  end)
+
+  bracketBox.scrollDown = MakeButton(bracketBox, "Down", 46, 20, false)
+  bracketBox.scrollDown:SetPoint("TOPRIGHT", bracketBox, "TOPRIGHT", 0, -40)
+  bracketBox.scrollDown:SetScript("OnClick", function()
+    leagueMatchOffset = leagueMatchOffset + 1
+    ns.RefreshUI()
+  end)
+
+  bracketBox.scrollUp = MakeButton(bracketBox, "Up", 38, 20, false)
+  bracketBox.scrollUp:SetPoint("RIGHT", bracketBox.scrollDown, "LEFT", -4, 0)
+  bracketBox.scrollUp:SetScript("OnClick", function()
+    if leagueMatchOffset > 0 then
+      leagueMatchOffset = leagueMatchOffset - 1
+      ns.RefreshUI()
+    end
+  end)
+
+  -- 2 side-by-side round columns, 4 match cards per column
+  bracketBox.cols = {}
+  local colW = 230
+  for c = 1, 2 do
+    local col = CreateFrame("Frame", nil, bracketBox)
+    col:SetWidth(colW)
+    col:SetHeight(248)
+    col:SetPoint("TOPLEFT", bracketBox, "TOPLEFT", (c - 1) * (colW + 12), -66)
+    col.title = MakeLabel(col, Font("header"), 11)
+    col.title:SetPoint("TOPLEFT", col, "TOPLEFT", 2, 0)
+    ColorLabel(col.title, 0.910, 0.765, 0.416)
+    col.cards = {}
+    for m = 1, 4 do
+      local card = MakePanel(col, C_CARD[1], C_CARD[2], C_CARD[3], 0.92)
+      card:SetWidth(colW)
+      card:SetHeight(50)
+      card:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -18 - (m - 1) * 56)
+      card.p1 = MakeLabel(card, Font("cell"), 11)
+      card.p1:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -7)
+      card.p2 = MakeLabel(card, Font("cell"), 11)
+      card.p2:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 8, 7)
+      card.resetBtn = MakeButton(card, "Reset", 46, 18, false)
+      card.resetBtn:SetPoint("RIGHT", card, "RIGHT", -6, 0)
+      card.resetBtn:SetScript("OnClick", function()
+        if not selectedLeagueId or not card.matchRound or not card.matchIdx then
+          return
+        end
+        local key = selectedLeagueId .. ":" .. tostring(card.matchRound) .. ":" .. tostring(card.matchIdx)
+        if leagueConfirmResetKey == key then
+          leagueConfirmResetKey = nil
+          if ns.ResetLeagueMatch then
+            ns.ResetLeagueMatch(selectedLeagueId, card.matchRound, card.matchIdx)
+          end
+        else
+          leagueConfirmResetKey = key
+          ns.RefreshUI()
+        end
+      end)
+      card.resetBtn:Hide()
+      card:Hide()
+      col.cards[m] = card
+    end
+    bracketBox.cols[c] = col
+  end
+
+  -- Bottom creator action bar on Detail view
+  detailView.syncBtn = MakeButton(detailView, "Sync", 64, 22, false)
+  detailView.syncBtn:SetPoint("BOTTOMLEFT", detailView, "BOTTOMLEFT", 0, 4)
+  detailView.syncBtn:SetScript("OnClick", function()
+    local lg = ns.GetLeague and ns.GetLeague(selectedLeagueId)
+    if lg and ns.BroadcastLeagueSnapshot then
+      ns.BroadcastLeagueSnapshot(lg)
+    end
+  end)
+
+  detailView.cancelBtn = MakeButton(detailView, "Cancel League", 104, 22, false)
+  detailView.cancelBtn:SetPoint("LEFT", detailView.syncBtn, "RIGHT", 6, 0)
+  detailView.cancelBtn:SetScript("OnClick", function()
+    if selectedLeagueId and ns.CancelLeague then
+      ns.CancelLeague(selectedLeagueId)
+    end
+  end)
+
+  detailView.deleteBtn = MakeButton(detailView, "Delete", 74, 22, false)
+  detailView.deleteBtn:SetPoint("BOTTOMRIGHT", detailView, "BOTTOMRIGHT", 0, 4)
+  detailView.deleteBtn:SetScript("OnClick", function()
+    if not selectedLeagueId then return end
+    if leagueConfirmDeleteId == selectedLeagueId then
+      leagueConfirmDeleteId = nil
+      if ns.DeleteLeague then
+        ns.DeleteLeague(selectedLeagueId)
+      end
+      selectedLeagueId = nil
+      leagueSubView = "list"
+      ns.RefreshUI()
+    else
+      leagueConfirmDeleteId = selectedLeagueId
+      ns.RefreshUI()
+    end
+  end)
+
+  detailView.setupBox = setupBox
+  detailView.bracketBox = bracketBox
+  panel.listView = listView
+  panel.createView = createView
+  panel.detailView = detailView
+  frame.leaguesPanel = panel
+end
+
+ShowLeaguesTabContents = function(frame)
+  HideLadderWidgets(frame)
+  frame.ratedText:Hide()
+  frame.infoCard:Hide()
+  frame.ladderPrimary:Hide()
+  local panel = frame.leaguesPanel
+  if not panel then
+    return
+  end
+  panel:Show()
+
+  if leagueSubView == "create" then
+    panel.listView:Hide()
+    panel.detailView:Hide()
+    panel.createView:Show()
+    local cv = panel.createView
+    cv.rosterCount:SetText("Roster: " .. tostring(#leagueCreatePlayers) .. " / " .. tostring(ns.LEAGUE_MAX_PLAYERS or 32))
+    for i = 1, #cv.rosterRows do
+      local row = cv.rosterRows[i]
+      local p = leagueCreatePlayers[i]
+      if p then
+        row.playerIdx = i
+        row.label:SetText(tostring(i) .. ".  " .. p)
+        row:Show()
+      else
+        row.playerIdx = nil
+        row:Hide()
+      end
+    end
+    return
+  end
+
+  if leagueSubView == "detail" then
+    local lg = ns.GetLeague and ns.GetLeague(selectedLeagueId)
+    if not lg then
+      leagueSubView = "list"
+    else
+      panel.listView:Hide()
+      panel.createView:Hide()
+      panel.detailView:Show()
+      local dv = panel.detailView
+      local isCreator = ns.IsLeagueCreator and ns.IsLeagueCreator(lg) or false
+      dv.title:SetText(lg.name or "League")
+      local statusStr = ns.LeagueStatusText and ns.LeagueStatusText(lg) or tostring(lg.status)
+      local syncStr = isCreator and "Creator" or ("Read-only  ·  Last synced: " .. (ns.FormatTimeAgo and ns.FormatTimeAgo(lg.syncedAt) or "never"))
+      dv.sub:SetText(statusStr .. "  ·  " .. tostring(#(lg.players or {})) .. " players  ·  " .. syncStr)
+
+      if isCreator then
+        dv.syncBtn:Show()
+        if lg.status == "active" then
+          dv.cancelBtn:Show()
+        else
+          dv.cancelBtn:Hide()
+        end
+      else
+        dv.syncBtn:Hide()
+        dv.cancelBtn:Hide()
+      end
+      dv.deleteBtn:SetText(leagueConfirmDeleteId == lg.id and "Confirm?" or "Delete")
+
+      if lg.status == "setup" then
+        dv.setupBox:Show()
+        dv.bracketBox:Hide()
+        local sb = dv.setupBox
+        if isCreator then
+          sb.addEdit:Show()
+          sb.addBtn:Show()
+          sb.targetBtn:Show()
+          sb.groupBtn:Show()
+          sb.shuffleBtn:Show()
+          sb.startBtn:Show()
+        else
+          sb.addEdit:Hide()
+          sb.addBtn:Hide()
+          sb.targetBtn:Hide()
+          sb.groupBtn:Hide()
+          sb.shuffleBtn:Hide()
+          sb.startBtn:Hide()
+        end
+        for i = 1, #sb.rows do
+          local row = sb.rows[i]
+          local p = lg.players and lg.players[i]
+          if p then
+            row.playerName = p
+            row.label:SetText(tostring(i) .. ".  " .. p)
+            if isCreator then row.remBtn:Show() else row.remBtn:Hide() end
+            row:Show()
+          else
+            row.playerName = nil
+            row:Hide()
+          end
+        end
+      else
+        dv.setupBox:Hide()
+        dv.bracketBox:Show()
+        local bb = dv.bracketBox
+        if lg.status == "finished" and lg.champion then
+          bb.champBanner.label:SetText("CHAMPION: " .. tostring(lg.champion))
+          bb.champBanner:Show()
+        else
+          bb.champBanner:Hide()
+        end
+        local totalRounds = lg.totalRounds or #(lg.rounds or {})
+        if leagueRoundOffset > math.max(0, totalRounds - 2) then
+          leagueRoundOffset = math.max(0, totalRounds - 2)
+        end
+        local rStart = leagueRoundOffset + 1
+        local rEnd = math.min(totalRounds, rStart + 1)
+        bb.roundLabel:SetText("Rounds " .. tostring(rStart) .. "-" .. tostring(rEnd) .. " of " .. tostring(totalRounds))
+
+        for c = 1, 2 do
+          local col = bb.cols[c]
+          local rIdx = rStart + (c - 1)
+          local rm = lg.rounds and lg.rounds[rIdx]
+          if rm and rIdx <= totalRounds then
+            col:Show()
+            col.title:SetText(rIdx == totalRounds and "Finals" or ("Round " .. tostring(rIdx)))
+            local maxOff = math.max(0, #rm - 4)
+            local off = math.min(leagueMatchOffset, maxOff)
+            for slot = 1, 4 do
+              local card = col.cards[slot]
+              local mIdx = off + slot
+              local match = rm[mIdx]
+              if match then
+                card:Show()
+                card.matchRound = rIdx
+                card.matchIdx = mIdx
+                local p1Text = match.p1 or (rIdx == 1 and "BYE" or "TBD")
+                local p2Text = match.p2 or (rIdx == 1 and "BYE" or "TBD")
+                card.p1:SetText(p1Text)
+                card.p2:SetText(p2Text)
+                if match.winner and match.winner == match.p1 then
+                  ColorLabel(card.p1, 0.910, 0.765, 0.416)
+                  ColorLabel(card.p2, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+                elseif match.winner and match.winner == match.p2 then
+                  ColorLabel(card.p1, C_MUTED[1], C_MUTED[2], C_MUTED[3])
+                  ColorLabel(card.p2, 0.910, 0.765, 0.416)
+                else
+                  ColorLabel(card.p1, match.p1 and C_TEXT[1] or C_MUTED[1], match.p1 and C_TEXT[2] or C_MUTED[2], match.p1 and C_TEXT[3] or C_MUTED[3])
+                  ColorLabel(card.p2, match.p2 and C_TEXT[1] or C_MUTED[1], match.p2 and C_TEXT[2] or C_MUTED[2], match.p2 and C_TEXT[3] or C_MUTED[3])
+                end
+                if isCreator and match.winner and match.resultType ~= "bye" and (lg.status == "active" or lg.status == "finished") then
+                  local key = lg.id .. ":" .. tostring(rIdx) .. ":" .. tostring(mIdx)
+                  card.resetBtn:SetText(leagueConfirmResetKey == key and "Sure?" or "Reset")
+                  card.resetBtn:Show()
+                else
+                  card.resetBtn:Hide()
+                end
+              else
+                card:Hide()
+              end
+            end
+          else
+            col:Hide()
+          end
+        end
+      end
+      return
+    end
+  end
+
+  -- Default: LIST VIEW
+  panel.createView:Hide()
+  panel.detailView:Hide()
+  panel.listView:Show()
+  local lv = panel.listView
+  local list = ns.GetLeaguesList and ns.GetLeaguesList() or {}
+  lv.countLabel:SetText(tostring(#list) .. " / " .. tostring(ns.MAX_LEAGUES or 10) .. " saved")
+  if #list == 0 then
+    lv.empty:Show()
+  else
+    lv.empty:Hide()
+  end
+  for i = 1, #lv.rows do
+    local row = lv.rows[i]
+    local lg = list[leagueListOffset + i]
+    if lg then
+      row.leagueId = lg.id
+      row.nameText:SetText(lg.name or "League")
+      local isCreator = ns.IsLeagueCreator and ns.IsLeagueCreator(lg) or false
+      local meta = tostring(#(lg.players or {})) .. " players  ·  " .. (isCreator and "Creator" or ("Creator: " .. tostring(lg.creator)))
+      if lg.champion then
+        meta = meta .. "  ·  Champion: " .. lg.champion
+      elseif not isCreator and lg.syncedAt then
+        meta = meta .. "  ·  Synced " .. (ns.FormatTimeAgo and ns.FormatTimeAgo(lg.syncedAt) or "")
+      end
+      row.metaText:SetText(meta)
+      row.statusText:SetText(ns.LeagueStatusText and ns.LeagueStatusText(lg) or tostring(lg.status))
+      row:Show()
+    else
+      row.leagueId = nil
+      row:Hide()
+    end
   end
 end
 

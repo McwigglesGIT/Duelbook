@@ -166,12 +166,12 @@ DuelBookDB = nil
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.8", ns.VERSION == "0.7.8" and ns.ADDON_VERSION == "0.7.8")
-check("schema is 9", DuelBookDB.schemaVersion == 9)
+check("version is 0.9.0", ns.VERSION == "0.9.0" and ns.ADDON_VERSION == "0.9.0")
+check("schema is 10", DuelBookDB.schemaVersion == 10)
 check("ladder filter defaults to the player's bracket", DuelBookDB.settings.ladderBracket == 60)
 check("recent filter defaults to the player's bracket", DuelBookDB.settings.recentBracket == 60)
 check("ranked feature starts off", ns.FEATURE_RANKED == false)
-check("leagues feature starts off", ns.FEATURE_LEAGUES == false)
+check("leagues feature is enabled in 0.9.0", ns.FEATURE_LEAGUES == true)
 
 -- Bracket boundaries.
 check("level 9 has no bracket", ns.BracketForLevel(9) == nil)
@@ -347,7 +347,7 @@ DuelBookDB = {
   ratingsMeta = { builtFromHistory = true, testBuiltFromHistory = true },
 }
 ns.InitDB()
-check("migration bumps schema to 9", DuelBookDB.schemaVersion == 9)
+check("migration bumps schema to 10", DuelBookDB.schemaVersion == 10)
 check("old duel becomes bracket 60", DuelBookDB.duels[1].bracket == 60)
 check("old ratings move under bracket 60", DuelBookDB.publicElo.alpha["60"]["Old A"].publicElo == 1016)
 check("other brackets start empty", next(DuelBookDB.publicElo.alpha["20"]) == nil)
@@ -391,8 +391,8 @@ units.player.level = 60
 ns.ResetBracketFiltersToPlayer()
 
 check("nav labels are Ladder, Ranked, Leagues, Recent, Notifications", ns.mainFrame.tabLadder:GetText() == "Ladder" and ns.mainFrame.tabRated:GetText() == "Ranked" and ns.mainFrame.tabLeagues:GetText() == "Leagues" and ns.mainFrame.tabRecent:GetText() == "Recent" and ns.mainFrame.tabNotify:GetText() == "Notifications")
-check("ranked and leagues tabs are locked", ns.mainFrame.tabRated.locked == true and ns.mainFrame.tabLeagues.locked == true)
-check("ranked lock mark is shown", ns.mainFrame.tabRated.soon:IsShown() == true and ns.mainFrame.tabLeagues.soon:IsShown() == true)
+check("ranked tab is locked and leagues tab is open", ns.mainFrame.tabRated.locked == true and ns.mainFrame.tabLeagues.locked == false)
+check("ranked lock mark is shown", ns.mainFrame.tabRated.soon:IsShown() == true)
 printed = {}
 SlashCmdList["DUELBOOK"]("rated")
 local sawRankedSoon = false

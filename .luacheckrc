@@ -1,7 +1,7 @@
 -- Luacheck settings for DuelBook.
 -- WoW runs Lua 5.1 and provides its own globals (CreateFrame, UnitLevel, and so on).
 std = "lua51"
-exclude_files = { "tools/extract_bugs.py", "tools/make_mock_070.py", "tools/make_mock_071.py", "tools/make_mock_072.py", "tools/make_mock_075.py", "tools/make_mock_076.py", "tools/make_mock_077.py", "tools/slice_frame_076.py", "tools/make_corners.py" }
+exclude_files = { "tools/extract_bugs.py", "tools/make_mock_070.py", "tools/make_mock_071.py", "tools/make_mock_072.py", "tools/make_mock_075.py", "tools/make_mock_076.py", "tools/slice_frame_076.py", "tools/make_corners.py", "tools/make_mock_077.py", "tools/make_mock_090.py" }
 max_line_length = false
 codes = true
 
@@ -85,6 +85,8 @@ read_globals = {
   "ChatFrame_RemoveChannel",
   "NUM_CHAT_WINDOWS",
   "Mixin",
+  "C_PvP",
+  "GetCurrentArenaSeason",
 }
 
 -- These globals are meant to be written by the addon.
@@ -123,6 +125,55 @@ files["tools/test_step2.lua"] = {
 
 files["tools/client_stub.lua"] = {
   ignore = { "121", "122" },
+}
+
+files["tools/test_leagues.lua"] = {
+  ignore = { "212", "122" },
+  globals = {
+    "DuelBookDB",
+    "SlashCmdList",
+    "DEFAULT_CHAT_FRAME",
+    "CreateFrame",
+    "GetServerTime",
+    "GetTime",
+    "GetBuildInfo",
+    "IsLoggedIn",
+    "GetZoneText",
+    "GetRealmName",
+    "UnitFactionGroup",
+    "UnitExists",
+    "UnitIsPlayer",
+    "UnitLevel",
+    "UnitName",
+    "UnitClass",
+    "GetNumPartyMembers",
+    "GetNumRaidMembers",
+    "GetGuildInfo",
+    "IsInGuild",
+    "DUEL_WINNER_KNOCKOUT",
+    "DUEL_WINNER_RETREAT",
+    "DUEL_REQUESTED",
+    "DUEL_COUNTDOWN",
+    "UIParent",
+    "UISpecialFrames",
+    "GameFontNormal",
+    "GameFontNormalLarge",
+    "GameFontNormalSmall",
+    "GameFontHighlight",
+    "GameFontHighlightSmall",
+    "GameFontDisable",
+    "SendAddonMessage",
+    "RegisterAddonMessagePrefix",
+    "JoinChannelByName",
+    "SendChatMessage",
+    "GetChannelName",
+    "Minimap",
+    "GetCursorPosition",
+    "IsMouseButtonDown",
+    "PlaySound",
+    "PlaySoundFile",
+    "C_PvP",
+  },
 }
 
 files["tools/test_step11.lua"] = {

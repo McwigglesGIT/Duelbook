@@ -78,6 +78,8 @@ function ns.PrintSaveStats()
   ns.Print("  notifications: " .. tostring(#(db.notifications or {})) .. " / " .. tostring(ns.NOTIFICATION_MAX or 100))
   ns.Print("  event log: " .. tostring(#(db.eventLog or {})) .. " / " .. tostring(ns.EVENT_LOG_MAX or 200))
   ns.Print("  rating snapshots: " .. tostring(#(db.ratingSnapshots or {})) .. " / " .. tostring(ns.RATING_SNAPSHOT_MAX))
+  ns.Print("  leagues: " .. tostring(CountKeys(db.leagues and db.leagues.byId)) .. " / " .. tostring(ns.MAX_LEAGUES or 10))
+  ns.Print("  archived seasons: " .. tostring(CountKeys(db.seasons)))
   ns.Print("  estimated save size: " .. tostring(ns.EstimateSaveSize(db)) .. " bytes")
 end
 
@@ -195,15 +197,16 @@ function ns.PruneSavedData(reason)
   local noteRemoved = CapList(ns.db.notifications, ns.NOTIFICATION_MAX or 100)
   local logRemoved = CapList(ns.db.eventLog, ns.EVENT_LOG_MAX or 200)
   local snapRemoved = CapList(ns.db.ratingSnapshots, ns.RATING_SNAPSHOT_MAX or 3)
+  local leagueRemoved = ns.PruneLeagues and (ns.PruneLeagues() or 0) or 0
 
-  if duelRemoved > 0 or levelRemoved > 0 or seenRemoved > 0 or noteRemoved > 0 or logRemoved > 0 or snapRemoved > 0 then
+  if duelRemoved > 0 or levelRemoved > 0 or seenRemoved > 0 or noteRemoved > 0 or logRemoved > 0 or snapRemoved > 0 or leagueRemoved > 0 then
     ns.LogEvent("store", "Pruned " .. tostring(reason or "saved data")
       .. ": duels " .. tostring(duelRemoved)
       .. ", levels " .. tostring(levelRemoved)
       .. ", seen " .. tostring(seenRemoved)
       .. ", notices " .. tostring(noteRemoved)
       .. ", log " .. tostring(logRemoved)
-      .. ", snapshots " .. tostring(snapRemoved) .. ".")
+      .. ", snapshots " .. tostring(snapRemoved) .. ", leagues " .. tostring(leagueRemoved) .. ".")
   end
   ns.pruneInsideRebuild = false
   return true

@@ -1,102 +1,38 @@
 name: Bug report
-description: Report a DuelBook problem on WoW Forever
+description: Report a DuelBook problem from the game client
 title: "[Bug]: "
-labels:
-  - bug
+labels: ["bug"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Thanks for testing DuelBook. Fill in as much as you can.
-        In game, use Options > Copy bug report, or `/duelbook bug`, then paste that export below.
-        `/duelbook debug` prints the addon version. `/duelbook bugs` lists captured issues.
-
   - type: textarea
     id: what_happened
     attributes:
-      label: What happened?
-      description: Describe the bug in a few sentences.
-      placeholder: After I signed up for rated duels, the Sign up button stayed on Waiting even after the round started.
+      label: What happened
+      description: What did you see, and what did you expect?
     validations:
       required: true
-
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
-      description: Numbered steps help a lot.
+      label: Steps
+      description: How can the problem be reproduced?
       placeholder: |
-        1. Log in on a level 60 character with DuelBook 0.7.0
-        2. Type /duelbook rated
-        3. Click Sign up
-        4. ...
+        1. /duelbook show
+        2. ...
     validations:
       required: true
-
-  - type: textarea
-    id: expected
-    attributes:
-      label: Expected behaviour
-      description: What should have happened instead?
-    validations:
-      required: true
-
-  - type: dropdown
-    id: version_choice
+  - type: input
+    id: version
     attributes:
       label: DuelBook version
-      description: Pick the version you were running. /duelbook debug prints it.
-      options:
-        - "0.7.7"
-        - "0.7.6"
-        - "0.7.5"
-        - "0.7.4"
-        - "0.7.3"
-        - "0.7.2"
-        - "0.7.1"
-        - "0.7.0"
-        - "0.6.1"
-        - "0.6.0"
-        - "0.5.0"
-        - "0.4.0"
-        - "0.3.0"
-        - "0.2.0"
-        - Other / not sure
+      description: Shown by /duelbook debug, or in Options > About.
+      placeholder: 0.7.0
     validations:
       required: true
-
-  - type: input
-    id: version_exact
-    attributes:
-      label: Exact DuelBook version (if Other or not sure)
-      description: Type the version string if it is not in the list above.
-      placeholder: "0.7.7"
-
-  - type: input
-    id: client_build
-    attributes:
-      label: Client build
-      description: Forever client version and interface number, if you know them.
-      placeholder: "1.60.1 / Interface 16001"
-    validations:
-      required: true
-
   - type: textarea
     id: bug_report
     attributes:
-      label: Pasted in-game bug report
-      description: In game, open Options > Bugs > Copy bug report, then paste the whole box here. You can also paste `python3 tools/extract_bugs.py` output.
+      label: Pasted bug report
+      description: In game, open Options > Bugs > Copy bug report, then paste the whole box here.
       render: markdown
-      placeholder: |
-        # DuelBook bug report
-        Paste the in-game export here.
     validations:
-      required: false
-
-  - type: textarea
-    id: screenshots
-    attributes:
-      label: Screenshots
-      description: Drag images into this box if the window, chat, or error is involved.
-    validations:
-      required: false
+      required: true

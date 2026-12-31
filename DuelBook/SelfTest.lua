@@ -344,6 +344,7 @@ function ns.RunSelfTest()
       DuelBookOptionsFrame = true,
       DuelBookBugReportFrame = true,
       DuelBookBugCopyFrame = true,
+      DuelBookLeagueExportFrame = true,
       DUELBOOK_SECRET = true, -- only exists in the offline test stub
     }
     local extra = {}
@@ -442,6 +443,72 @@ function ns.RunSelfTest()
     end
     if #(ns.db.duels or {}) ~= duelCount then
       error("round trip wrote a real duel")
+    end
+    return true
+  end)
+
+
+  check("provisional-opponent Elo scaling and season soft reset math", function()
+    if ns.OpponentScaleFactor(20, 0) ~= 0.25 then
+      error("expected 0.25 scale for 20 vs 0")
+    end
+    if ns.OpponentScaleFactor(20, 10) ~= 0.5 then
+      error("expected 0.5 scale for 20 vs 10")
+    end
+    if ns.OpponentScaleFactor(5, 0) ~= 1 then
+      error("provisional player must not be scaled")
+    end
+    local w, l = ns.CalculateElo(1500, 1500, 20, 0)
+    if w ~= 1503 or l ~= 1480 then
+      error("20 vs 0 gave " .. tostring(w) .. "/" .. tostring(l))
+    end
+    if ns.SoftResetRating(1700) ~= 1600 or ns.SoftResetRating(1300) ~= 1400 then
+      error("soft reset math mismatch")
+    end
+    return true
+  end)
+
+  check("class token validation", function()
+    if ns.ValidateClassToken("WARRIOR") ~= "WARRIOR" then
+      error("valid class token rejected")
+    end
+    if ns.ValidateClassToken("FAKECLASS") ~= nil then
+      error("invalid class token accepted")
+    end
+    return true
+  end)
+
+  check("leagues bracket, auto-advance, and CSV export", function()
+    if not ns.CreateLeague or not ns.StartLeague or not ns.OnCapturedLeagueDuel or not ns.ExportLeagueCSV then
+      error("league functions missing")
+    end
+    local lg, err = ns.CreateLeague("Selftest Bracket", { "Alpha", "Beta", "Gamma" })
+    if not lg then
+      error("create failed: " .. tostring(err))
+    end
+    local okStart, sErr = ns.StartLeague(lg.id)
+    if not okStart then
+      ns.DeleteLeague(lg.id)
+      error("start failed: " .. tostring(sErr))
+    end
+    -- Round 1 has 1 bye (Alpha) and 1 real match (Beta vs Gamma).
+    local matched1 = ns.OnCapturedLeagueDuel("Beta", "Gamma", "knockout")
+    local matched2 = ns.OnCapturedLeagueDuel("Alpha", "Beta", "fled")
+    local csv = ns.ExportLeagueCSV(lg.id)
+    local champ = lg.champion
+    local status = lg.status
+    ns.DeleteLeague(lg.id)
+    if not matched1 or not matched2 then
+      error("league duels did not advance")
+    end
+    if status ~= "finished" or champ ~= "Alpha" then
+      error("expected finished with Alpha champion, got " .. tostring(status) .. "/" .. tostring(champ))
+    end
+    if not csv or not string.find(csv, "league,round,match,player1,player2,winner,result_type,decided_at_server_time", 1, true) then
+      error("CSV export header missing")
+    end
+    if not RatingsMatch(ratingsBefore) then
+      error("league duels modified ratings")
     end
     return true
   end)

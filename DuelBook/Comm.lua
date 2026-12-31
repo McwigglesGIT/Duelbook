@@ -242,7 +242,15 @@ function ns.NotePeerVersion(peerVersion, sender)
   return true
 end
 
+function ns.ShareClassStatsEnabled()
+  if ns.db and ns.db.settings and ns.db.settings.shareClassStats == false then
+    return false
+  end
+  return true
+end
+
 function ns.EncodeAnnounce(name, level, classFile)
+  local seasonId = ns.GetCurrentSeasonId and ns.GetCurrentSeasonId() or (ns.SEASON_ID or 1)
   return table.concat({
     "DB5",
     tostring(ns.SHARE_VERSION),
@@ -251,11 +259,12 @@ function ns.EncodeAnnounce(name, level, classFile)
     tostring(level or 0),
     tostring(classFile or ""),
     tostring(ns.VERSION or ns.ADDON_VERSION or ""),
+    tostring(seasonId),
   }, "|")
 end
 
 function ns.EncodeDuel(duel, reporter)
-  return table.concat({
+  local fields = {
     "DB5",
     tostring(ns.SHARE_VERSION),
     "D",
@@ -269,7 +278,16 @@ function ns.EncodeDuel(duel, reporter)
     tostring(duel.loserLevel or 60),
     tostring(ns.VERSION or ns.ADDON_VERSION or ""),
     tostring(duel.bracket or (ns.DuelBracket and ns.DuelBracket(duel)) or 60),
-  }, "|")
+  }
+  if ns.ShareClassStatsEnabled() then
+    local wClass = ns.ValidateClassToken and ns.ValidateClassToken(duel.winnerClass) or nil
+    local lClass = ns.ValidateClassToken and ns.ValidateClassToken(duel.loserClass) or nil
+    if wClass or lClass then
+      fields[#fields + 1] = wClass or ""
+      fields[#fields + 1] = lClass or ""
+    end
+  end
+  return table.concat(fields, "|")
 end
 
 -- Split on | without string.split.
@@ -312,6 +330,7 @@ function ns.DecodeShareMessage(text)
       level = tonumber(parts[5]),
       classFile = parts[6],
       addonVersion = parts[7],
+      seasonId = tonumber(parts[8]),
     }
   end
   if kind == "D" then
@@ -328,6 +347,34 @@ function ns.DecodeShareMessage(text)
       loserLevel = tonumber(parts[11]),
       addonVersion = parts[12],
       bracket = tonumber(parts[13]),
+      winnerClass = parts[14],
+      loserClass = parts[15],
+    }
+  end
+  if kind == "LS" then
+    return {
+      kind = "LS",
+      version = version,
+      leagueId = parts[4],
+      seq = tonumber(parts[5]),
+      part = tonumber(parts[6]),
+      total = tonumber(parts[7]),
+      creator = parts[8],
+      chunk = parts[9],
+    }
+  end
+  if kind == "LR" then
+    return {
+      kind = "LR",
+      version = version,
+      leagueId = parts[4],
+      round = tonumber(parts[5]),
+      match = tonumber(parts[6]),
+      winner = parts[7],
+      loser = parts[8],
+      outcome = parts[9],
+      stamp = tonumber(parts[10]),
+      reporter = parts[11],
     }
   end
   if kind == "S" then
@@ -711,6 +758,9 @@ local function AcceptAnnounce(msg, sender)
   if msg.addonVersion and msg.addonVersion ~= "" and type(msg.addonVersion) == "string" and string.len(msg.addonVersion) <= 16 then
     ns.NotePeerVersion(msg.addonVersion, sender or name)
   end
+  if msg.seasonId and ns.HandlePeerSeason then
+    ns.SafeHandler("peer season", ns.HandlePeerSeason, msg.seasonId, sender or name)
+  end
   ns.Debug("Shared level: " .. name .. " = " .. tostring(msg.level) .. " from " .. tostring(sender))
   return true
 end
@@ -748,9 +798,24 @@ local function AcceptDuel(msg, sender)
     return false
   end
 
+  local wClass = ns.ValidateClassToken and ns.ValidateClassToken(msg.winnerClass) or nil
+  local lClass = ns.ValidateClassToken and ns.ValidateClassToken(msg.loserClass) or nil
+  if wClass then
+    ns.SaveClass(winner, wClass)
+  end
+  if lClass then
+    ns.SaveClass(loser, lClass)
+  end
+
   local existing = ns.FindMatchingDuel(winner, loser, msg.outcome, msg.stamp)
   if existing then
     existing.reported = true
+    if not existing.winnerClass and wClass then
+      existing.winnerClass = wClass
+    end
+    if not existing.loserClass and lClass then
+      existing.loserClass = lClass
+    end
     if reporter then
       EnsureReporters(existing)[reporter] = true
     end
@@ -778,7 +843,10 @@ local function AcceptDuel(msg, sender)
     timeSource = "share",
     winnerLevel = msg.winnerLevel,
     loserLevel = msg.loserLevel,
+    winnerClass = wClass,
+    loserClass = lClass,
     bracket = bracket,
+    pvpSeason = ns.GetCurrentSeasonId and ns.GetCurrentSeasonId() or (ns.SEASON_ID or 1),
     isTest = false,
     test = ns.TEST_SEASON and true or false,
     season = ns.TEST_SEASON and (ns.TEST_SEASON_TAG or "alpha") or "release",
@@ -833,6 +901,12 @@ function ns.HandleSharePayload(text, sender)
   end
   if msg.kind == "D" then
     return AcceptDuel(msg, sender)
+  end
+  if msg.kind == "LS" and ns.HandleLeagueSnapshotChunk then
+    return ns.SafeHandler("league snapshot recv", ns.HandleLeagueSnapshotChunk, msg, sender)
+  end
+  if msg.kind == "LR" and ns.HandleLeagueMatchReport then
+    return ns.SafeHandler("league report recv", ns.HandleLeagueMatchReport, msg, sender)
   end
   if (msg.kind == "S" or msg.kind == "W" or msg.kind == "C" or msg.kind == "Y" or msg.kind == "N" or msg.kind == "R" or msg.kind == "M" or msg.kind == "X") and not (ns.RatedOpenQueue and ns.RatedOpenQueue()) then
     return false

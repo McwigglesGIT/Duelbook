@@ -182,8 +182,8 @@ ns.FEATURE_RANKED = true
 frames[1].OnEvent(frames[1], "ADDON_LOADED", "DuelBook")
 frames[1].OnEvent(frames[1], "PLAYER_LOGIN")
 
-check("version is 0.7.8", ns.VERSION == "0.7.8" and ns.ADDON_VERSION == "0.7.8")
-check("schema is 9", DuelBookDB.schemaVersion == 9)
+check("version is 0.9.0", ns.VERSION == "0.9.0" and ns.ADDON_VERSION == "0.9.0")
+check("schema is 10", DuelBookDB.schemaVersion == 10)
 check("event log table exists", type(DuelBookDB.eventLog) == "table")
 check("ratedElo.alpha exists", type(DuelBookDB.ratedElo.alpha) == "table")
 check("reset hour defaults to 18", DuelBookDB.settings.ratedResetHour == 18)
@@ -494,11 +494,11 @@ check("event log command runs", true)
 SlashCmdList["DUELBOOK"]("debug")
 local sawVersion = false
 for i = 1, #printed do
-  if string.find(printed[i], "Version: 0.7.8", 1, true) then
+  if string.find(printed[i], "Version: 0.9.0", 1, true) then
     sawVersion = true
   end
 end
-check("debug prints version 0.7.8", sawVersion)
+check("debug prints version 0.9.0", sawVersion)
 
 -- resettest clears rated alpha too.
 SlashCmdList["DUELBOOK"]("resettest confirm")
